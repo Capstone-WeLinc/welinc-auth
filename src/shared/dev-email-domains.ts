@@ -4,6 +4,10 @@
  * of sent outside production, and on staging too (SEED_MAIL_TO_LOG, spec 0009 AC-32), or on staging
  * goes to the team inbox (SEED_MAIL_REDIRECT, AC-33), so seed accounts get their codes while real
  * addresses still go through SMTP.
+ *
+ * welinc-backend-vrms keeps exact copies of DEV_EMAIL_DOMAINS, isDevAddress and seedMailRecipient
+ * (`src/modules/notifications/email/seed-mail.ts`, VRMS spec 0031 AC-24a), so a seed person's
+ * notification email lands beside their codes. Change them together.
  */
 export const DEV_EMAIL_DOMAINS = [
   'welinc.com',
