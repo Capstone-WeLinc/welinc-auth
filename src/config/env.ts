@@ -163,7 +163,10 @@ export const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
-/** One `{tag}`, before the `@`, and a valid address once it is filled in (spec 0009, AC-33). */
+/**
+ * One `{tag}`, before the `@`, and a valid address once it is filled in (spec 0009, AC-33).
+ * welinc-backend-vrms keeps a copy for NOTIFY_MAIL_REDIRECT (VRMS spec 0031); change them together.
+ */
 function isSeedMailTemplate(value: string): boolean {
   const parts = value.split('{tag}');
   if (parts.length !== 2 || !parts[1].includes('@')) return false;
