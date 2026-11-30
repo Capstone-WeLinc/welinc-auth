@@ -135,6 +135,15 @@ export const vrms: SystemDefinition = {
       defaults: defaults(true, false, false),
     },
     {
+      // VRMS spec 0033, AC-1: Admin on, Chief Mechanic and Mechanic off by default
+      key: 'ticket.status.override',
+      label: 'Override ticket status',
+      group: 'Tickets',
+      description:
+        "Put a ticket into any status, with a reason, when the normal steps can't fix a mistake.",
+      defaults: defaults(true, false, false),
+    },
+    {
       key: 'ticket.checklist.edit',
       label: 'Edit ticket checklists',
       group: 'Tickets',
