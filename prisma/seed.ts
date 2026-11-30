@@ -17,6 +17,7 @@ import {
   seedPeople,
 } from './seeds/users.seed';
 import { seedClients } from './seeds/clients.seed';
+import { retireSeedPeople } from './seeds/retired.seed';
 import { printSeedSummary } from './seeds/summary';
 
 // `npm run seed` (spec 0006): upserts the people in seeds/people.json, then the client
@@ -78,16 +79,21 @@ async function main() {
     );
     const hashes = await hashSeedPasswords(manifest);
     const now = new Date();
+    let retired = 0;
     // Spec 0005, AC-3: one transaction, so the directory feed sees one change per person
     await prisma.$transaction(
       async (tx) => {
         const before = await readUsersBefore(tx, people);
         if (mode.reset) await resetUsers(tx);
         await seedPeople(tx, people, hashes, now, before, !mode.reset);
+        // VRMS spec 0032, AC-19a: people who left the roster leave like a portal delete
+        retired = await retireSeedPeople(tx, now);
       },
       { timeout: 120_000, maxWait: 10_000 },
     );
-    console.log(`  ${people.length} seed people applied.\n`);
+    console.log(
+      `  ${people.length} seed people applied${retired ? `, ${retired} who left the roster deleted` : ''}.\n`,
+    );
 
     // AC-11: clients are updated in place, never cleaned (spec 0002, AC-13)
     await seedClients(prisma);

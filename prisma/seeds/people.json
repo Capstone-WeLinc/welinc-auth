@@ -131,36 +131,6 @@
       ]
     },
     {
-      "id": "00000000-0000-4000-8000-000000001204",
-      "email": "vrms.chief4@welinc.com",
-      "name": "Lorna Galang",
-      "group": "office",
-      "state": "active",
-      "password": "chief",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "CHIEF_MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000001205",
-      "email": "vrms.chief5@welinc.com",
-      "name": "Efren Lacson",
-      "group": "office",
-      "state": "active",
-      "password": "chief",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "CHIEF_MECHANIC"
-        }
-      ]
-    },
-    {
       "id": "00000000-0000-4000-8000-000000002101",
       "email": "vmms.admin@welinc.com",
       "name": "Valerio Mercado",
@@ -806,6 +776,186 @@
       ]
     },
     {
+      "id": "00000000-0000-4000-8000-000000003413",
+      "email": "driver.rolando@welinc.com",
+      "name": "Rolando Pangilinan",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234513",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003414",
+      "email": "driver.wilfredo@welinc.com",
+      "name": "Wilfredo Dizon",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234514",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003415",
+      "email": "driver.romeo@welinc.com",
+      "name": "Romeo Lagman",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234515",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003416",
+      "email": "driver.alfredo@welinc.com",
+      "name": "Alfredo Sison",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234516",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003417",
+      "email": "driver.leonardo@welinc.com",
+      "name": "Leonardo Macaraeg",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234517",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003418",
+      "email": "driver.gregorio@welinc.com",
+      "name": "Gregorio Tolentino",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234518",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003419",
+      "email": "driver.nestor@welinc.com",
+      "name": "Nestor Bernardo",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234519",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003420",
+      "email": "driver.arturo@welinc.com",
+      "name": "Arturo Cabrera",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234520",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003421",
+      "email": "driver.virgilio@welinc.com",
+      "name": "Virgilio Dimaculangan",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234521",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003422",
+      "email": "driver.rodrigo@welinc.com",
+      "name": "Rodrigo Samson",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234522",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003423",
+      "email": "driver.reynaldo@welinc.com",
+      "name": "Reynaldo Valdez",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234523",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003424",
+      "email": "driver.domingo@welinc.com",
+      "name": "Domingo Ilagan",
+      "group": "driver",
+      "state": "active",
+      "password": "driver",
+      "contact": "+639171234524",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "DRIVER"
+        }
+      ]
+    },
+    {
       "id": "00000000-0000-4000-8000-000000003501",
       "email": "helper.markanthony@welinc.com",
       "name": "Mark Anthony Cruz",
@@ -1098,6 +1248,336 @@
       "state": "active",
       "password": "helper",
       "contact": "+639172350020",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003521",
+      "email": "helper.jericho@welinc.com",
+      "name": "Jericho Lim",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350021",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003522",
+      "email": "helper.ronnie@welinc.com",
+      "name": "Ronnie De Guzman",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350022",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003523",
+      "email": "helper.aldrin@welinc.com",
+      "name": "Aldrin Panganiban",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350023",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003524",
+      "email": "helper.marvin@welinc.com",
+      "name": "Marvin Esguerra",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350024",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003525",
+      "email": "helper.junjun@welinc.com",
+      "name": "Junjun Mallari",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350025",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003526",
+      "email": "helper.rey@welinc.com",
+      "name": "Rey Abad",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350026",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003527",
+      "email": "helper.noel@welinc.com",
+      "name": "Noel Cunanan",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350027",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003528",
+      "email": "helper.jhun@welinc.com",
+      "name": "Jhun Bautista",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350028",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003529",
+      "email": "helper.elmer@welinc.com",
+      "name": "Elmer Roque",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350029",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003530",
+      "email": "helper.rommel@welinc.com",
+      "name": "Rommel David",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350030",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003531",
+      "email": "helper.jefferson@welinc.com",
+      "name": "Jefferson Cortez",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350031",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003532",
+      "email": "helper.arvin@welinc.com",
+      "name": "Arvin Dela Rosa",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350032",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003533",
+      "email": "helper.ramil@welinc.com",
+      "name": "Ramil Saldana",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350033",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003534",
+      "email": "helper.jonathan@welinc.com",
+      "name": "Jonathan Yap",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350034",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003535",
+      "email": "helper.eric@welinc.com",
+      "name": "Eric Gatchalian",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350035",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003536",
+      "email": "helper.michael@welinc.com",
+      "name": "Michael Villareal",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350036",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003537",
+      "email": "helper.raymond@welinc.com",
+      "name": "Raymond Sarmiento",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350037",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003538",
+      "email": "helper.alvin@welinc.com",
+      "name": "Alvin Tiongson",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350038",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003539",
+      "email": "helper.ariel@welinc.com",
+      "name": "Ariel Quiambao",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350039",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003540",
+      "email": "helper.jun@welinc.com",
+      "name": "Jun Pineda",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350040",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003541",
+      "email": "helper.benjie@welinc.com",
+      "name": "Benjie Alcantara",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350041",
+      "roles": [
+        {
+          "system": "BMS",
+          "role": "HELPER"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000003542",
+      "email": "helper.edwin@welinc.com",
+      "name": "Edwin Lacsamana",
+      "group": "helper",
+      "state": "active",
+      "password": "helper",
+      "contact": "+639172350042",
       "roles": [
         {
           "system": "BMS",
@@ -1455,956 +1935,6 @@
       "id": "00000000-0000-4000-8000-000000004210",
       "email": "roberto.guzman10@welinc.com",
       "name": "Roberto Guzman",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004211",
-      "email": "generoso.ramos11@welinc.com",
-      "name": "Generoso Ramos",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004212",
-      "email": "jaime.reyes12@welinc.com",
-      "name": "Jaime Reyes",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004213",
-      "email": "manuel.mendoza13@welinc.com",
-      "name": "Manuel Mendoza",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004214",
-      "email": "restituto.mercado14@welinc.com",
-      "name": "Restituto Mercado",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004215",
-      "email": "reynaldo.bautista15@welinc.com",
-      "name": "Reynaldo Bautista",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004216",
-      "email": "salvador.tolentino16@welinc.com",
-      "name": "Salvador Tolentino",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004217",
-      "email": "vicente.ocampo17@welinc.com",
-      "name": "Vicente Ocampo",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004218",
-      "email": "wilfredo.soriano18@welinc.com",
-      "name": "Wilfredo Soriano",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004219",
-      "email": "renato.castillo19@welinc.com",
-      "name": "Renato Castillo",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004220",
-      "email": "gregorio.delrosario20@welinc.com",
-      "name": "Gregorio del Rosario",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004221",
-      "email": "leopoldo.corpuz21@welinc.com",
-      "name": "Leopoldo Corpuz",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004222",
-      "email": "rolando.cruz22@welinc.com",
-      "name": "Rolando Cruz",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004223",
-      "email": "armando.castro23@welinc.com",
-      "name": "Armando Castro",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004224",
-      "email": "francisco.pascual24@welinc.com",
-      "name": "Francisco Pascual",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004225",
-      "email": "ernesto.dizon25@welinc.com",
-      "name": "Ernesto Dizon",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004226",
-      "email": "fernando.garcia26@welinc.com",
-      "name": "Fernando Garcia",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004227",
-      "email": "mario.villanueva27@welinc.com",
-      "name": "Mario Villanueva",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004228",
-      "email": "antonio.espiritu28@welinc.com",
-      "name": "Antonio Espiritu",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004229",
-      "email": "joseph.gomez29@welinc.com",
-      "name": "Joseph Gomez",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004230",
-      "email": "alberto.santiago30@welinc.com",
-      "name": "Alberto Santiago",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004231",
-      "email": "ricardo.valdez31@welinc.com",
-      "name": "Ricardo Valdez",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004232",
-      "email": "ferdinand.santos32@welinc.com",
-      "name": "Ferdinand Santos",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004233",
-      "email": "eduardo.gonzales33@welinc.com",
-      "name": "Eduardo Gonzales",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004234",
-      "email": "roger.bulaon34@welinc.com",
-      "name": "Roger Bulaon",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004235",
-      "email": "enrique.perez35@welinc.com",
-      "name": "Enrique Perez",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004236",
-      "email": "luis.aquino36@welinc.com",
-      "name": "Luis Aquino",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004237",
-      "email": "carlos.torres37@welinc.com",
-      "name": "Carlos Torres",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004238",
-      "email": "oscar.delacruz38@welinc.com",
-      "name": "Oscar dela Cruz",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004239",
-      "email": "winston.panganiban39@welinc.com",
-      "name": "Winston Panganiban",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004240",
-      "email": "benjamin.lopez40@welinc.com",
-      "name": "Benjamin Lopez",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004241",
-      "email": "danilo.sebastian41@welinc.com",
-      "name": "Danilo Sebastian",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004242",
-      "email": "edgardo.guzman42@welinc.com",
-      "name": "Edgardo Guzman",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004243",
-      "email": "ramon.ramos43@welinc.com",
-      "name": "Ramon Ramos",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004244",
-      "email": "arnel.reyes44@welinc.com",
-      "name": "Arnel Reyes",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004245",
-      "email": "bernardo.mendoza45@welinc.com",
-      "name": "Bernardo Mendoza",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004246",
-      "email": "catalino.mercado46@welinc.com",
-      "name": "Catalino Mercado",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004247",
-      "email": "dionisio.bautista47@welinc.com",
-      "name": "Dionisio Bautista",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004248",
-      "email": "juan.tolentino48@welinc.com",
-      "name": "Juan Tolentino",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004249",
-      "email": "pedro.ocampo49@welinc.com",
-      "name": "Pedro Ocampo",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004250",
-      "email": "rommel.soriano50@welinc.com",
-      "name": "Rommel Soriano",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004251",
-      "email": "roberto.castillo51@welinc.com",
-      "name": "Roberto Castillo",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004252",
-      "email": "generoso.delrosario52@welinc.com",
-      "name": "Generoso del Rosario",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004253",
-      "email": "jaime.corpuz53@welinc.com",
-      "name": "Jaime Corpuz",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004254",
-      "email": "manuel.cruz54@welinc.com",
-      "name": "Manuel Cruz",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004255",
-      "email": "restituto.castro55@welinc.com",
-      "name": "Restituto Castro",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004256",
-      "email": "reynaldo.pascual56@welinc.com",
-      "name": "Reynaldo Pascual",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004257",
-      "email": "salvador.dizon57@welinc.com",
-      "name": "Salvador Dizon",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004258",
-      "email": "vicente.garcia58@welinc.com",
-      "name": "Vicente Garcia",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004259",
-      "email": "wilfredo.villanueva59@welinc.com",
-      "name": "Wilfredo Villanueva",
-      "group": "bulk",
-      "state": "active",
-      "password": "mechanic",
-      "contact": null,
-      "roles": [
-        {
-          "system": "VRMS",
-          "role": "MECHANIC"
-        },
-        {
-          "system": "VMMS",
-          "role": "MECHANIC"
-        }
-      ]
-    },
-    {
-      "id": "00000000-0000-4000-8000-000000004260",
-      "email": "renato.espiritu60@welinc.com",
-      "name": "Renato Espiritu",
       "group": "bulk",
       "state": "active",
       "password": "mechanic",
