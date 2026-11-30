@@ -254,6 +254,14 @@ describe('API_DOCS_ENABLED (VRMS spec 0026, AC-2 and AC-12)', () => {
     expect(enabled({ ...PRODUCTION, API_DOCS_ENABLED: '' })).toBe(false);
   });
 
+  it('treats a raw blank string like an unset switch (ConfigService falls back to process.env)', () => {
+    const raw = (flag: string, nodeEnv: string) =>
+      apiDocsEnabled(((key: string) =>
+        key === 'API_DOCS_ENABLED' ? flag : nodeEnv) as never);
+    expect(raw('', 'development')).toBe(true);
+    expect(raw('', 'production')).toBe(false);
+  });
+
   it('takes true or false over the NODE_ENV default', () => {
     expect(enabled({ ...testEnv, API_DOCS_ENABLED: 'false' })).toBe(false);
     expect(enabled({ ...PRODUCTION, API_DOCS_ENABLED: 'true' })).toBe(true);

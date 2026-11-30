@@ -366,7 +366,10 @@ export function sentrySettings(
 export function apiDocsEnabled(
   get: <K extends keyof Env>(key: K) => Env[K],
 ): boolean {
-  return get('API_DOCS_ENABLED') ?? get('NODE_ENV') !== 'production';
+  // A blank switch is undefined once validated, but Nest's ConfigService then falls back to the
+  // raw process.env value (''), which `??` would keep: only a real boolean counts.
+  const flag: unknown = get('API_DOCS_ENABLED');
+  return typeof flag === 'boolean' ? flag : get('NODE_ENV') !== 'production';
 }
 
 /** Valid values for tests (no secrets, no network): loaded by Jest setupFiles (AC-9). */
