@@ -131,6 +131,81 @@
       ]
     },
     {
+      "id": "00000000-0000-4000-8000-000000001301",
+      "email": "vrms.parts@welinc.com",
+      "name": "Rosalinda Mercado",
+      "group": "office",
+      "state": "active",
+      "password": "ops",
+      "contact": "+639171301001",
+      "roles": [
+        {
+          "system": "VRMS",
+          "role": "C_PARTS_CLERK"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000001302",
+      "email": "vrms.parts2@welinc.com",
+      "name": "Jerome Lacson",
+      "group": "office",
+      "state": "active",
+      "password": "ops",
+      "contact": "+639171301002",
+      "roles": [
+        {
+          "system": "VRMS",
+          "role": "C_PARTS_CLERK"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000001303",
+      "email": "vrms.parts3@welinc.com",
+      "name": "Analiza Dimaculangan",
+      "group": "office",
+      "state": "active",
+      "password": "ops",
+      "contact": "+639171301003",
+      "roles": [
+        {
+          "system": "VRMS",
+          "role": "C_PARTS_CLERK"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000001304",
+      "email": "vrms.supervisor@welinc.com",
+      "name": "Efren Saldana",
+      "group": "office",
+      "state": "active",
+      "password": "chief",
+      "contact": "+639171301004",
+      "roles": [
+        {
+          "system": "VRMS",
+          "role": "C_GARAGE_SUPERVISOR"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000001305",
+      "email": "vrms.supervisor2@welinc.com",
+      "name": "Wilfredo Castro",
+      "group": "office",
+      "state": "active",
+      "password": "chief",
+      "contact": "+639171301005",
+      "roles": [
+        {
+          "system": "VRMS",
+          "role": "C_GARAGE_SUPERVISOR"
+        }
+      ]
+    },
+    {
       "id": "00000000-0000-4000-8000-000000002101",
       "email": "vmms.admin@welinc.com",
       "name": "Valerio Mercado",

@@ -123,9 +123,11 @@ export async function seedPeople(
       system: r.system as SystemType,
       role: r.role,
     }));
+    // A live temporary grant's row belongs to the grant, which ends it (spec 0013, AC-10)
     await tx.userRoleAssignment.deleteMany({
       where: {
         userId: person.id,
+        temporaryGrantId: null,
         ...(listed.length > 0 ? { NOT: { OR: listed } } : {}),
       },
     });
