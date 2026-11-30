@@ -18,6 +18,10 @@ import {
 } from '../../../prisma/seeds/manifest';
 import { checkCopy } from '../../../prisma/seed-check';
 import { summaryLines } from '../../../prisma/seeds/summary';
+import {
+  SEED_CUSTOM_ROLES,
+  withSeedCustomRoles,
+} from '../../../prisma/seeds/custom-roles.seed';
 
 const catalog: CatalogView = {
   systems: CATALOG.map((s) => ({
@@ -61,8 +65,15 @@ function manifest(people: ManifestPerson[]): Manifest {
 describe('people.json', () => {
   const m = loadManifest();
 
+  // VRMS spec 0032, AC-19: the seed makes its custom roles before it checks the people
   it('passes every check', () => {
-    expect(checkManifest(m, catalog)).toEqual([]);
+    expect(checkManifest(m, withSeedCustomRoles(catalog))).toEqual([]);
+  });
+
+  it('fails on a custom role the seed does not make', () => {
+    expect(checkManifest(m, catalog).join('\n')).toContain(
+      SEED_CUSTOM_ROLES[0].code,
+    );
   });
 
   it('lists people in id order', () => {
