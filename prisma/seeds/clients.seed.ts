@@ -42,7 +42,16 @@ const DIRECTORY = { AUTH: ['directory.read', 'directory.contact'] };
  */
 const VRMS_SCOPES = {
   AUTH: ['directory.read', 'permissions.read'],
-  VMMS: ['fleet.read', 'fleet.repair-status.write', 'repair.referral-status.write'],
+  // VRMS spec 0029 child 0005, AC-33: retirement requests, repeat repair alerts and register
+  // requests to VMMS (slice 2)
+  VMMS: [
+    'fleet.read',
+    'fleet.repair-status.write',
+    'repair.referral-status.write',
+    'vehicle.retire.write',
+    'repair.repeat.write',
+    'vehicle.register.write',
+  ],
   BMS: ['schedule.read', 'repair.update.write'],
 };
 
@@ -83,6 +92,8 @@ export const CLIENTS: ClientDefinition[] = [
         'repair.status.read',
         'repair.history.read',
         'fleet.change.write',
+        // VRMS spec 0029 child 0005, AC-33: the answer to a retirement request
+        'retirement.decision.write',
       ],
       BMS: ['fleet.availability.write', 'fleet.change.write'],
     },
