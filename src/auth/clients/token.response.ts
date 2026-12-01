@@ -56,6 +56,14 @@ export class GrantUser {
     description: 'Whether the person is a suite admin. Never in the token',
   })
   suiteAdmin!: boolean;
+
+  @ApiPropertyOptional({
+    enum: SystemType,
+    isArray: true,
+    description:
+      "Public native clients only (mobile login, its email code step, the mobile refresh): the systems of the client's user audiences, in that order, where the person holds a role the client allows. Read fresh at each grant; never in the token",
+  })
+  audiences?: SystemType[];
 }
 
 /**

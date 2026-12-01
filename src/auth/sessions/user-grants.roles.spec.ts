@@ -329,3 +329,103 @@ describe('spec 0027 user.systemRoles and user.suiteAdmin on user grants', () => 
     expect(signed).not.toHaveProperty('suiteAdmin');
   });
 });
+
+// covers: spec 0003 AC-28 (amended 2026-12-01) and AC-44, VRMS spec 0035
+describe('spec 0003 mobile login across the app systems', () => {
+  const bothSystems = {
+    id: 'vmms-mobile',
+    kind: 'PUBLIC_NATIVE',
+    system: SystemType.VMMS,
+    userAudiences: ['VMMS', 'VRMS'],
+    allowedRoles: {
+      VMMS: ['MECHANIC', 'CHIEF_MECHANIC'],
+      VRMS: ['MECHANIC', 'CHIEF_MECHANIC'],
+    },
+  } as unknown as OAuthClient;
+
+  const holding = (rows: { role: string; system: SystemType }[]) => {
+    const built = build([]);
+    built.db.userRoleAssignment.findMany.mockResolvedValue(rows);
+    return built;
+  };
+
+  it('signs VMMS first and lists both systems for a mechanic in both', async () => {
+    const { service, tokens } = holding([
+      { role: 'MECHANIC', system: SystemType.VMMS },
+      { role: 'MECHANIC', system: SystemType.VRMS },
+    ]);
+    const answer = await login(service, bothSystems);
+    expect(tokens.signUserToken).toHaveBeenCalledWith(
+      expect.objectContaining({ aud: SystemType.VMMS }),
+    );
+    expect(answer.user.audiences).toEqual([SystemType.VMMS, SystemType.VRMS]);
+  });
+
+  it('signs VRMS for a VRMS only chief mechanic', async () => {
+    const { service, tokens, sessions } = holding([
+      { role: 'CHIEF_MECHANIC', system: SystemType.VRMS },
+    ]);
+    const answer = await login(service, bothSystems);
+    expect(tokens.signUserToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        aud: SystemType.VRMS,
+        roles: [{ role: 'CHIEF_MECHANIC', system: SystemType.VRMS }],
+      }),
+    );
+    expect(sessions.createMobile).toHaveBeenCalledWith(
+      expect.objectContaining({ audience: SystemType.VRMS }),
+    );
+    expect(answer.user.audiences).toEqual([SystemType.VRMS]);
+  });
+
+  it('skips a VMMS role the app does not allow and signs VRMS', async () => {
+    const { service, tokens } = holding([
+      { role: 'OPERATIONS', system: SystemType.VMMS },
+      { role: 'CHIEF_MECHANIC', system: SystemType.VRMS },
+    ]);
+    const answer = await login(service, bothSystems);
+    expect(tokens.signUserToken).toHaveBeenCalledWith(
+      expect.objectContaining({ aud: SystemType.VRMS }),
+    );
+    expect(answer.user.audiences).toEqual([SystemType.VRMS]);
+  });
+
+  it('refuses a VMMS admin with APP_NOT_ALLOWED naming the VMMS roles', async () => {
+    const { service, sessions } = holding([
+      { role: 'ADMIN', system: SystemType.VMMS },
+    ]);
+    const { status, body } = await refusal(login(service, bothSystems));
+    expect(status).toBe(403);
+    expect(body.code).toBe('APP_NOT_ALLOWED');
+    expect(body.message).toBe(
+      'This app is for Mechanic and Chief Mechanic accounts.',
+    );
+    expect(sessions.createMobile).not.toHaveBeenCalled();
+  });
+
+  it('refuses a BMS only person with NO_SYSTEM_ACCESS', async () => {
+    const { service } = holding([
+      { role: 'OPERATIONS', system: SystemType.BMS },
+    ]);
+    const { body } = await refusal(login(service, bothSystems));
+    expect(body.code).toBe('NO_SYSTEM_ACCESS');
+  });
+
+  it('a one system client answers as before, with audiences of its system', async () => {
+    const bmsMobile = {
+      id: 'bms-mobile',
+      kind: 'PUBLIC_NATIVE',
+      system: SystemType.BMS,
+      userAudiences: ['BMS'],
+      allowedRoles: { BMS: ['DRIVER'] },
+    } as unknown as OAuthClient;
+    const { service, tokens } = holding([
+      { role: 'DRIVER', system: SystemType.BMS },
+    ]);
+    const answer = await login(service, bmsMobile);
+    expect(tokens.signUserToken).toHaveBeenCalledWith(
+      expect.objectContaining({ aud: SystemType.BMS }),
+    );
+    expect(answer.user.audiences).toEqual([SystemType.BMS]);
+  });
+});

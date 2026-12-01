@@ -2,6 +2,7 @@ import { liveRoleWhere } from '../roles/live-roles';
 import type { RequestMeta } from '../events/request-meta';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
+  ClientKind,
   Prisma,
   SessionEndReason,
   SessionKind,
@@ -56,6 +57,8 @@ export type UserTokenAnswer = {
     systemRoles: GrantSystems['systemRoles'];
     /** VRMS spec 0027, step 6a: whether the person is a suite admin. Never in a JWT. */
     suiteAdmin: boolean;
+    /** Public native clients only (spec 0003, AC-44): the app's systems this person may use. */
+    audiences?: SystemType[];
   };
 };
 
@@ -71,6 +74,8 @@ type Outcome =
       roles: TokenRole[];
       grant: GrantSystems;
       aud: SystemType;
+      /** Public native clients only (AC-44). */
+      audiences?: SystemType[];
     }
   | { kind: 'invalid'; reason: string }
   | { kind: 'no_access'; aud: SystemType }
@@ -82,6 +87,8 @@ export type MobileGrant = {
   aud: SystemType;
   roles: TokenRole[];
   grant: GrantSystems;
+  /** AC-44: the client's systems this person may use, the signed one first among them. */
+  audiences: SystemType[];
 };
 
 /** What `rolesFor` found: the roles held in the audience, then the ones this client allows. */
@@ -283,6 +290,11 @@ export class UserGrantsService {
         );
         if (granted.kind !== 'ok') return granted;
         const { roles, grant } = granted;
+        // AC-44: a native app learns which of its systems it may still use
+        const audiences =
+          client.kind === ClientKind.PUBLIC_NATIVE
+            ? await this.audiencesFor(tx, live.session.userId, client)
+            : undefined;
 
         let refreshToken: string;
         if (inGrace) {
@@ -342,6 +354,7 @@ export class UserGrantsService {
           roles,
           grant,
           aud,
+          audiences,
         };
       },
     );
@@ -349,21 +362,67 @@ export class UserGrantsService {
   }
 
   /**
-   * The mobile grant checks alone (spec 0004, AC-19; suite spec 0009, AC-11): the client's own
-   * system, `NO_SYSTEM_ACCESS` and `APP_NOT_ALLOWED`. Starts nothing, so the login can run them
-   * before the email step and the step's verify route can run them again.
+   * The mobile grant checks alone (spec 0004, AC-19; suite spec 0009, AC-11; spec 0003, AC-28 as
+   * amended 2026-12-01): the client's own system first, then each other system in its
+   * `userAudiences`; the first where the person holds a role the client allows is signed.
+   * `NO_SYSTEM_ACCESS` only when no role is held in any of them; `APP_NOT_ALLOWED` (naming the
+   * own system's allowed roles) when roles are held but none allowed. Starts nothing, so the
+   * login can run them before the email step and the step's verify route can run them again.
    */
   async checkMobileGrant(
     client: OAuthClient,
     userId: string,
   ): Promise<MobileGrant> {
-    const aud = client.system;
-    if (!aud) return this.refuse(client.id, 'client_without_system');
-    const granted = await this.rolesFor(this.prisma, userId, aud, client);
-    if (granted.kind !== 'ok') {
-      return this.refuseGrant(client.id, 'mobile_login', granted);
+    const own = client.system;
+    if (!own) return this.refuse(client.id, 'client_without_system');
+    let notAllowed = false;
+    for (const aud of mobileSystems(client, true)) {
+      const granted = await this.rolesFor(this.prisma, userId, aud, client);
+      if (granted.kind === 'ok') {
+        const audiences = await this.audiencesFor(this.prisma, userId, client);
+        return {
+          client,
+          aud,
+          roles: granted.roles,
+          grant: granted.grant,
+          audiences,
+        };
+      }
+      if (granted.kind === 'not_allowed') notAllowed = true;
     }
-    return { client, aud, roles: granted.roles, grant: granted.grant };
+    if (!notAllowed) {
+      return this.refuseGrant(client.id, 'mobile_login', {
+        kind: 'no_access',
+        aud: own,
+      });
+    }
+    return this.refuseGrant(client.id, 'mobile_login', {
+      kind: 'not_allowed',
+      message: await this.notAllowedMessage(this.prisma, own, client),
+    });
+  }
+
+  /**
+   * AC-44: the systems in the client's `userAudiences`, in that order, where the person holds
+   * at least one role the client allows, read fresh.
+   */
+  private async audiencesFor(
+    tx: Tx | PrismaService,
+    userId: string,
+    client: Pick<OAuthClient, 'allowedRoles' | 'userAudiences' | 'system'>,
+  ): Promise<SystemType[]> {
+    const rows = await tx.userRoleAssignment.findMany({
+      where: { userId, ...liveRoleWhere() },
+      select: { role: true, system: true },
+    });
+    return mobileSystems(client).filter((sys) => {
+      const held = rows
+        .filter((r) => r.system === sys)
+        .map((r) => ({ role: r.role, system: r.system }));
+      return (
+        filterAllowed(held, allowedCodes(client.allowedRoles, sys)).length > 0
+      );
+    });
   }
 
   /**
@@ -379,7 +438,7 @@ export class UserGrantsService {
       meta: RequestMeta;
     },
   ): Promise<UserTokenAnswer> {
-    const { client, aud, roles } = grant;
+    const { client, aud, roles, audiences } = grant;
     const { session, refreshToken } = await this.sessions.createMobile({
       userId: input.user.id,
       clientId: client.id,
@@ -395,6 +454,7 @@ export class UserGrantsService {
       roles,
       grant: grant.grant,
       aud,
+      audiences,
     });
   }
 
@@ -475,6 +535,19 @@ export class UserGrantsService {
         grant: await grantSystemsFor(tx, userId, rows),
       };
 
+    return {
+      kind: 'not_allowed',
+      message: await this.notAllowedMessage(tx, aud, client),
+    };
+  }
+
+  /** `APP_NOT_ALLOWED`'s text: the client's allowed role names for `aud`, in its list order. */
+  private async notAllowedMessage(
+    tx: Tx | PrismaService,
+    aud: SystemType,
+    client: Pick<OAuthClient, 'allowedRoles'>,
+  ): Promise<string> {
+    const allowed = allowedCodes(client.allowedRoles, aud);
     // Names in the client's list order, from the catalog
     const named = await tx.systemRole.findMany({
       where: { system: aud, code: { in: allowed ?? [] } },
@@ -484,7 +557,7 @@ export class UserGrantsService {
       const row = named.find((n) => n.code === code);
       return row ? [row.name] : [];
     });
-    return { kind: 'not_allowed', message: appNotAllowedMessage(names) };
+    return appNotAllowedMessage(names);
   }
 
   private async finish(
@@ -523,7 +596,12 @@ export class UserGrantsService {
               session.absoluteExpiresAt.toISOString(),
           }
         : {}),
-      user: { ...user, roles, ...outcome.grant },
+      user: {
+        ...user,
+        roles,
+        ...outcome.grant,
+        ...(outcome.audiences ? { audiences: outcome.audiences } : {}),
+      },
     };
   }
 
@@ -553,4 +631,20 @@ export class UserGrantsService {
     this.logger.warn(`refused grant client=${clientId} reason=${reason}`);
     throw invalidGrant();
   }
+}
+
+/**
+ * A mobile client's systems in `userAudiences` order; `ownFirst` puts the client's own system
+ * first, the order the login tries them in (AC-28). Without it, `user.audiences`' order (AC-44).
+ */
+function mobileSystems(
+  client: Pick<OAuthClient, 'userAudiences' | 'system'>,
+  ownFirst = false,
+): SystemType[] {
+  const known = Object.values(SystemType) as string[];
+  const listed = (client.userAudiences ?? []).filter((a): a is SystemType =>
+    known.includes(a),
+  );
+  const own = ownFirst && client.system ? [client.system] : [];
+  return [...new Set([...own, ...listed])];
 }
