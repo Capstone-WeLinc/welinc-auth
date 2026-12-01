@@ -19,7 +19,10 @@
       "@prisma/client/*": ["./node_modules/.prisma/client/*"]
     },
     "incremental": true,
-    "ignoreDeprecations": "5.0",
+    "ignoreDeprecations": "6.0",
+    "types": ["node", "jest"],
+    "rootDir": "./",
+    "strict": false,
     "skipLibCheck": true,
     "strictNullChecks": true,
     "forceConsistentCasingInFileNames": true,

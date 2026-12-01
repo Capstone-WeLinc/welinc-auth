@@ -21,6 +21,22 @@ updates:
       # The types follow the Node version we run (24, from .nvmrc), not the newest Node
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Stay on NestJS 11 (cli and schematics 12 are fine): 12 is ESM-only and our backends are CommonJS (accepted risk, 11 is still supported)
+      - dependency-name: "@nestjs/common"
+        versions: [">=12.0.0"]
+      - dependency-name: "@nestjs/core"
+        versions: [">=12.0.0"]
+      - dependency-name: "@nestjs/platform-express"
+        versions: [">=12.0.0"]
+      - dependency-name: "@nestjs/testing"
+        versions: [">=12.0.0"]
+      - dependency-name: "@nestjs/swagger"
+        versions: [">=12.0.0"]
+      - dependency-name: "@nestjs/schedule"
+        versions: [">=12.0.0"]
+      # TypeScript 7 (native compiler) isn't supported by ts-jest (<7) or typescript-eslint (<6.1) yet
+      - dependency-name: "typescript"
+        versions: [">=7.0.0"]
       # 0.45 dropped the prebuilt binary for Intel Macs (darwin-x64), so npm install has to
       # compile it and fails on a Mac without full C++ build tools; stay on 0.44
       - dependency-name: "argon2"
