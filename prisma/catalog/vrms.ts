@@ -144,6 +144,32 @@ export const vrms: SystemDefinition = {
       defaults: defaults(true, false, false),
     },
     {
+      // VRMS spec 0038, AC-2: Admin and Chief Mechanic on by default
+      key: 'ticket.outsource',
+      label: 'Handle outside shop jobs',
+      group: 'Tickets',
+      description: 'Send a ticket to an outside shop, and bring it back in house.',
+      defaults: defaults(true, true, false),
+    },
+    {
+      // VRMS spec 0038, AC-2 and AC-3: Admin and Chief Mechanic on by default
+      key: 'ticket.outsource.costs',
+      label: 'See and enter shop job money',
+      group: 'Tickets',
+      description:
+        "See an outside shop job's authorized amount, final cost and receipts, set the authorized amount when sending, and close shop jobs.",
+      defaults: defaults(true, true, false),
+    },
+    {
+      // VRMS spec 0038, AC-2: Admin only by default
+      key: 'ticket.outsource.approve',
+      label: 'Approve outside shop costs',
+      group: 'Tickets',
+      description:
+        'Approve or return an outside shop job whose cost needs approval. Never one you closed yourself.',
+      defaults: defaults(true, false, false),
+    },
+    {
       key: 'ticket.checklist.edit',
       label: 'Edit ticket checklists',
       group: 'Tickets',
