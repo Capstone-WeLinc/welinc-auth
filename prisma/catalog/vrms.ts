@@ -232,6 +232,28 @@ export const vrms: SystemDefinition = {
       defaults: defaults(true, false, false),
     },
     {
+      key: 'reports.view',
+      label: 'Open Reports',
+      group: 'Records',
+      description:
+        'Open the Reports page, preview the ready made reports, save them and subscribe.',
+      defaults: defaults(true, true, false),
+    },
+    {
+      key: 'reports.export',
+      label: 'Download report files',
+      group: 'Records',
+      description: 'Export a report as CSV, Excel or PDF.',
+      defaults: defaults(true, true, false),
+    },
+    {
+      key: 'reports.manage',
+      label: "Manage other people's shared reports",
+      group: 'Records',
+      description: 'Rename, edit, unshare or delete saved reports that others shared.',
+      defaults: defaults(true, false, false),
+    },
+    {
       key: 'config.read',
       label: 'Read garages, vehicles, drivers and mechanics',
       group: 'Records',
