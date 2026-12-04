@@ -60,6 +60,8 @@ import { AdminController } from './admin/admin.controller';
 import { AdminRecoveryService } from './admin/admin-recovery.service';
 import { AdminAlertsService } from './admin/admin-alerts.service';
 import { AccountSessionsService } from './admin/account-sessions.service';
+import { OpenWorkService } from './open-work/open-work.service';
+import { VrmsOpenWorkClient } from './open-work/vrms-open-work.client';
 import { AdminAccountsController } from './admin/admin-accounts.controller';
 import { SuiteAdminController } from './admin/suite-admin.controller';
 import { SuiteAdminsService } from './admin/suite-admins.service';
@@ -121,6 +123,8 @@ import {
     AdminReportService,
     EmailCheckService,
     AccountSessionsService,
+    OpenWorkService,
+    VrmsOpenWorkClient,
     // Spec 0013 slice 5: the central permission matrix
     MatrixService,
     RolesAdminService,

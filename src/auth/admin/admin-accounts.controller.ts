@@ -35,6 +35,8 @@ import { parseActivityQuery } from '../events/activity-query';
 import { requestMeta } from '../events/request-meta';
 import { PortalCsrfGuard } from '../sessions/csrf';
 import type { AccountScope, AdminCaller, ReadScope } from '../user-scope';
+import { OpenWorkResponse } from '../open-work/open-work.response';
+import { OpenWorkService } from '../open-work/open-work.service';
 import { AccountSessionsService } from './account-sessions.service';
 import { notAdminOfSystem } from './admin-errors';
 import { EmailCheckService } from './email-check.service';
@@ -60,7 +62,7 @@ import {
   AdminVerifyPasswordDto,
 } from './admin.dto';
 
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
   ApiCookieRoute,
   ApiErrorMap,
@@ -176,6 +178,7 @@ export class AdminAccountsController {
     private readonly events: AccountEventsService,
     private readonly accountSessions: AccountSessionsService,
     private readonly emailChecks: EmailCheckService,
+    private readonly openWorkService: OpenWorkService,
     @InjectThrottlerStorage() private readonly storage: ThrottlerStorage,
   ) {}
 
@@ -396,6 +399,31 @@ export class AdminAccountsController {
       id,
       systemScope(req, dto.system),
       dto.reauthToken,
+    );
+  }
+
+  /**
+   * Suite spec 0021, AC-7 to AC-12: the person's open jobs, asked before Deactivate, Delete,
+   * a deletion approval or Remove from VRMS. The People read scope (404 outside it); one entry
+   * per system they hold, whatever `system` says. A VRMS problem is UNAVAILABLE, never an error.
+   */
+  @ApiOkResponse({ type: OpenWorkResponse })
+  @ApiErrorMap(VALIDATION, ADMIN_SESSION, NOT_FOUND, {
+    400: ['VALIDATION_FAILED'],
+    403: ['NOT_ADMIN_OF_SYSTEM'],
+  })
+  @Get('users/:id/open-work')
+  openWork(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: AdminOptionalSystemDto,
+    @Req() req: AdminRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<OpenWorkResponse> {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.openWorkService.forPerson(
+      id,
+      readScope(req, query.system),
+      portalAdmin(req).userId,
     );
   }
 
