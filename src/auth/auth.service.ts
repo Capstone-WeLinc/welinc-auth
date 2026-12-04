@@ -13,8 +13,6 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env';
 import * as argon2 from 'argon2';
 import * as crypto from 'crypto';
-import * as path from 'path';
-import * as fs from 'fs/promises';
 import * as dns from 'dns';
 import {
   AccountEventType,
@@ -26,6 +24,7 @@ import {
   VerificationPurpose,
 } from '@prisma/client';
 import { AccountEventsService } from './events/account-events.service';
+import { deletePicture, imageEnding, savePicture } from './profile-pictures';
 import {
   DELETION_REQUEST_REASON,
   PasswordCheckReason,
@@ -2698,20 +2697,45 @@ export class AuthService {
     },
     meta: RequestMeta = NO_META,
   ): Promise<ManagedUserResponse> {
+    const ending = imageEnding(file.buffer);
+    if (!ending) throw new BadRequestException('Only image files are allowed');
     await this.ensureUserExists(userId);
 
-    const ext = path.extname(file.originalname).toLowerCase();
-    const filename = `${userId}${ext}`;
-    const uploadDir = path.resolve('uploads', 'profiles');
+    const profilePicture = await savePicture(userId, ending, file.buffer);
+    try {
+      return await this.setPicture(userId, profilePicture, meta);
+    } catch (error) {
+      // The old picture stays; the new file has no row naming it
+      await this.dropPicture(userId, profilePicture);
+      throw error;
+    }
+  }
 
-    await fs.mkdir(uploadDir, { recursive: true });
+  /** Suite spec 0021, AC-3: back to initials. With no picture, nothing changes. */
+  removeProfilePicture(
+    userId: string,
+    meta: RequestMeta = NO_META,
+  ): Promise<ManagedUserResponse> {
+    return this.setPicture(userId, null, meta);
+  }
 
-    const filePath = path.join(uploadDir, filename);
-    await fs.writeFile(filePath, file.buffer);
-
-    const profilePicture = `/uploads/profiles/${filename}`;
-
-    const user = await this.prisma.$transaction(async (tx) => {
+  /** Changes the row first, then deletes the file it replaced (AC-5). */
+  private async setPicture(
+    userId: string,
+    profilePicture: string | null,
+    meta: RequestMeta,
+  ): Promise<ManagedUserResponse> {
+    const { user, replaced } = await this.prisma.$transaction(async (tx) => {
+      // Two uploads at once each delete the picture they replaced, never the newer one
+      await lockAccount(tx, userId);
+      const before = await tx.user.findFirst({
+        where: { id: userId, deletedAt: null },
+        select: MANAGED_USER_SELECT,
+      });
+      if (!before) throw new NotFoundException('User not found');
+      if (before.profilePicture === profilePicture) {
+        return { user: before, replaced: null };
+      }
       const updated = await tx.user.update({
         where: { id: userId },
         data: { profilePicture },
@@ -2724,10 +2748,24 @@ export class AuthService {
         type: AccountEventType.PICTURE_CHANGED,
         meta,
       });
-      return updated;
+      return { user: updated, replaced: before.profilePicture };
     });
-
+    await this.dropPicture(userId, replaced);
     return this.mapManagedUser(user);
+  }
+
+  /** A file that can't be deleted never fails the request; erasure removes it later. */
+  private async dropPicture(
+    userId: string,
+    stored: string | null,
+  ): Promise<void> {
+    try {
+      await deletePicture(userId, stored);
+    } catch (error) {
+      this.logger.error(
+        `picture removal failed user=${userId}: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+    }
   }
 
   async getProfileSummary(userId: string) {
