@@ -1,12 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AccountEventType, DeletionRequestStatus } from '@prisma/client';
-import * as fs from 'fs/promises';
-import * as path from 'path';
 import type { Env } from '../../config/env';
 import { MailService } from '../../shared/mail.service';
 import { PrismaService } from '../../shared/prisma.service';
 import { AccountEventsService } from '../events/account-events.service';
+import { deleteAllPictures } from '../profile-pictures';
 import { lockAccount } from '../user-changes';
 import { dataErasedEmail } from './deletion-emails';
 
@@ -47,12 +46,12 @@ export class ErasureService {
   async sweep(now = new Date()): Promise<ErasureCounts> {
     const days = this.config.get('ACCOUNT_ERASURE_GRACE_DAYS', { infer: true });
     const cutoff = new Date(now.getTime() - days * DAY_MS);
-    // The old address and picture are read before each transaction (Value sourcing)
+    // The old address is read before each transaction (Value sourcing)
     const due = await this.prisma.user.findMany({
       where: { deletedAt: { lte: cutoff }, erasedAt: null },
       orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }],
       take: ERASURE_BATCH,
-      select: { id: true, email: true, profilePicture: true },
+      select: { id: true, email: true },
     });
 
     const counts: ErasureCounts = { erased: 0, failed: 0 };
@@ -69,9 +68,9 @@ export class ErasureService {
         );
         continue;
       }
-      // After commit: a last email to the old address and the picture file (never retried)
+      // After commit: a last email to the old address and the picture files (never retried)
       await this.sendErasedEmail(person.id, person.email);
-      await this.removePicture(person.id, person.profilePicture);
+      await this.removePictures(person.id);
       this.logger.log(`account erased user=${person.id}`);
     }
     return counts;
@@ -190,16 +189,10 @@ export class ErasureService {
     }
   }
 
-  /** The stored `/uploads/profiles/<file>`; only a bare file name in that folder is removed. */
-  private async removePicture(
-    userId: string,
-    stored: string | null,
-  ): Promise<void> {
-    if (!stored) return;
-    const file = path.basename(stored);
-    if (!file || file !== stored.split('/').pop()) return;
+  /** Suite spec 0021, AC-6: every picture file of theirs, not only the current one. */
+  private async removePictures(userId: string): Promise<void> {
     try {
-      await fs.rm(path.resolve('uploads', 'profiles', file), { force: true });
+      await deleteAllPictures(userId);
     } catch (error) {
       this.logger.error(
         `picture removal failed user=${userId}: ${error instanceof Error ? error.message : 'unknown error'}`,

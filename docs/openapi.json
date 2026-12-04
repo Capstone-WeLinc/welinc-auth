@@ -9382,6 +9382,95 @@
       }
     },
     "/auth/profile/picture": {
+      "delete": {
+        "operationId": "AuthController_removeProfilePicture",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SESSION_ENDED`, `TOKEN_EXPIRED` or no `code`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "SESSION_ENDED",
+                            "TOKEN_EXPIRED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ACCOUNT_LOCKED`, `WRONG_AUDIENCE` or `WRONG_TOKEN_USE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "ACCOUNT_LOCKED",
+                            "WRONG_AUDIENCE",
+                            "WRONG_TOKEN_USE"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no `code`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodedError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "userToken": []
+          }
+        ],
+        "summary": "Suite spec 0021, AC-3.",
+        "tags": [
+          "Accounts"
+        ]
+      },
       "post": {
         "operationId": "AuthController_uploadProfilePicture",
         "parameters": [],

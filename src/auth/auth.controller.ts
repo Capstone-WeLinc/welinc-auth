@@ -396,6 +396,18 @@ export class AuthController {
     );
   }
 
+  /** Suite spec 0021, AC-3. */
+  @UseGuards(JwtAuthGuard)
+  @ApiUserToken()
+  @ApiErrorMap(USER_TOKEN, NOT_FOUND)
+  @Delete('profile/picture')
+  removeProfilePicture(@Req() req: SelfRequest) {
+    return this.authService.removeProfilePicture(
+      req.user.sub,
+      requestMeta(req),
+    );
+  }
+
   @UseGuards(JwtAuthGuard)
   @ApiUserToken()
   @ApiErrorMap(USER_TOKEN, NOT_FOUND)
