@@ -96,6 +96,11 @@ export const envSchema = z.object({
   AUTH_SIGNING_KEYS: required,
   ACCESS_TOKEN_MINUTES: whole(1, 60, 15),
   SERVICE_TOKEN_MINUTES: whole(1, 60, 5),
+  /**
+   * Suite spec 0021: where welinc-auth calls VRMS, an origin with no `/vrms`. Unset, the issuer
+   * without its trailing `/auth`, through the gateway. Local Docker sets http://vrms-backend:3002.
+   */
+  VRMS_API_URL: optional(httpUrl),
 
   // Sessions (spec 0003)
   WEB_SESSION_IDLE_MINUTES: whole(1, 1440, 30),
