@@ -297,6 +297,14 @@ export const vrms: SystemDefinition = {
       defaults: defaults(true, true, false),
     },
     {
+      key: 'knowledge.publish',
+      label: 'Publish guides',
+      group: 'Knowledge',
+      description:
+        'Publish and restore guides, deactivate them, mark them reviewed and clear unsafe flags. Needs Edit the fix library and review suggestions too.',
+      defaults: defaults(true, true, false),
+    },
+    {
       key: 'team.manage',
       label: 'Manage the team',
       group: 'Admin',
