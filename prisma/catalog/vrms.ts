@@ -202,6 +202,15 @@ export const vrms: SystemDefinition = {
       lockedRoles: ['MECHANIC'],
     },
     {
+      // VRMS spec 0039, AC-27: never the holder's own entries; VRMS checks that
+      key: 'ticket.time.manage',
+      label: "Fix other people's time entries",
+      group: 'Tickets',
+      description:
+        'Stop, change, add or remove another person’s time on a ticket, with a reason.',
+      defaults: defaults(true, true, false),
+    },
+    {
       key: 'ai.use',
       label: 'Use AI diagnosis',
       group: 'Tickets',
@@ -252,6 +261,15 @@ export const vrms: SystemDefinition = {
       group: 'Records',
       description: 'Rename, edit, unshare or delete saved reports that others shared.',
       defaults: defaults(true, false, false),
+    },
+    {
+      // VRMS spec 0039, AC-32: the hours columns of the Mechanic workload report
+      key: 'reports.labour.view',
+      label: 'See the labour report',
+      group: 'Records',
+      description:
+        'See each mechanic’s logged hours and efficiency against the usual times.',
+      defaults: defaults(true, true, false),
     },
     {
       key: 'config.read',
