@@ -84,7 +84,8 @@ export const vrms: SystemDefinition = {
       key: 'ticket.costs.view',
       label: 'See costs',
       group: 'Tickets',
-      description: 'See parts, labor and total costs on tickets and in history.',
+      description:
+        'See parts, labor and total costs on tickets and in history.',
       defaults: defaults(true, true, false),
     },
     {
@@ -98,7 +99,8 @@ export const vrms: SystemDefinition = {
       key: 'ticket.assign',
       label: 'Assign mechanics',
       group: 'Tickets',
-      description: 'Add, remove or swap the in house mechanics on any open ticket.',
+      description:
+        'Add, remove or swap the in house mechanics on any open ticket, and move a ticket to another garage.',
       defaults: defaults(true, true, false),
     },
     {
@@ -148,7 +150,8 @@ export const vrms: SystemDefinition = {
       key: 'ticket.outsource',
       label: 'Handle outside shop jobs',
       group: 'Tickets',
-      description: 'Send a ticket to an outside shop, and bring it back in house.',
+      description:
+        'Send a ticket to an outside shop, and bring it back in house.',
       defaults: defaults(true, true, false),
     },
     {
@@ -181,7 +184,8 @@ export const vrms: SystemDefinition = {
       key: 'ticket.files.add',
       label: 'Add vehicle photos and proof',
       group: 'Tickets',
-      description: 'Add vehicle photos and proof of completion on the tickets you can see.',
+      description:
+        'Add vehicle photos and proof of completion on the tickets you can see.',
       defaults: defaults(true, true, true),
     },
     {
@@ -259,7 +263,8 @@ export const vrms: SystemDefinition = {
       key: 'reports.manage',
       label: "Manage other people's shared reports",
       group: 'Records',
-      description: 'Rename, edit, unshare or delete saved reports that others shared.',
+      description:
+        'Rename, edit, unshare or delete saved reports that others shared.',
       defaults: defaults(true, false, false),
     },
     {
@@ -311,7 +316,8 @@ export const vrms: SystemDefinition = {
       key: 'knowledge.edit',
       label: 'Edit the fix library and review suggestions',
       group: 'Knowledge',
-      description: 'Write entries, see drafts and costs, and review suggestions.',
+      description:
+        'Write entries, see drafts and costs, and review suggestions.',
       defaults: defaults(true, true, false),
     },
     {
@@ -330,6 +336,27 @@ export const vrms: SystemDefinition = {
         'See everyone in VRMS with their open work, and unassign or reassign their tickets.',
       defaults: defaults(true, false, false),
       // Admin always keeps it, so no matrix edit hides the team from every admin
+      lockedRoles: ['ADMIN'],
+    },
+    {
+      // VRMS spec 0046, AC-1: without it, a holder of ticket.view_all works only in the garages
+      // they were given
+      key: 'garages.all',
+      label: 'Work in every garage',
+      group: 'Admin',
+      description:
+        'See and handle repairs in every garage, not only the ones you were given.',
+      defaults: defaults(true, false, false),
+      lockedRoles: ['ADMIN'],
+    },
+    {
+      // VRMS spec 0046, AC-7 and AC-9
+      key: 'team.garages.manage',
+      label: "Set people's garages",
+      group: 'Admin',
+      description:
+        'Choose the garages each person handles, and each mechanic’s home garage.',
+      defaults: defaults(true, false, false),
       lockedRoles: ['ADMIN'],
     },
     {
