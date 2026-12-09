@@ -222,13 +222,13 @@ export const vrms: SystemDefinition = {
       defaults: defaults(true, true, true),
     },
     {
-      // VRMS spec 0029, AC-11
+      // VRMS spec 0029, AC-11. VRMS spec 0046: Chiefs answer for their own garages
       key: 'integration.respond',
       label: 'Answer other systems',
       group: 'Tickets',
       description:
-        'Accept or reject VMMS referrals, answer BMS expedite requests, and retry failed deliveries.',
-      defaults: defaults(true, false, false),
+        'Accept or reject VMMS referrals and answer BMS expedite requests for your garages, and retry failed deliveries (every garage only).',
+      defaults: defaults(true, true, false),
     },
     {
       key: 'audit.view',
