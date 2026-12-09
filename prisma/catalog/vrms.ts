@@ -238,7 +238,7 @@ export const vrms: SystemDefinition = {
       label: 'See the Analytics page',
       group: 'Records',
       description: 'Open the analytics dashboards and AI insights.',
-      defaults: defaults(true, false, false),
+      defaults: defaults(true, true, false),
     },
     {
       key: 'reports.view',
