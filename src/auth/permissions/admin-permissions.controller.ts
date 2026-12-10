@@ -119,7 +119,7 @@ export class AdminPermissionsController {
     ],
     403: ['NOT_SUITE_ADMIN'],
     404: ['NOT_FOUND'],
-    409: ['LOCKED_CELL', 'MATRIX_STALE'],
+    409: ['ABOVE_ROLE_LEVEL', 'LOCKED_CELL', 'MATRIX_STALE'],
   })
   @Patch(':system')
   @UseGuards(PortalCsrfGuard)

@@ -35,6 +35,7 @@ function build() {
       description: 'Open your tickets.',
       lockedRoles: [],
       defaultRoles: ['ADMIN', 'MECHANIC'],
+      adminOnly: false,
     },
     {
       key: 'audit.view',
@@ -43,6 +44,7 @@ function build() {
       description: 'Read who did what.',
       lockedRoles: ['ADMIN'],
       defaultRoles: ['ADMIN'],
+      adminOnly: true,
     },
     {
       key: 'ticket.assign',
@@ -51,6 +53,16 @@ function build() {
       description: 'Pick who works a ticket.',
       lockedRoles: [],
       defaultRoles: ['ADMIN'],
+      adminOnly: false,
+    },
+    {
+      key: 'ticket.files.remove_any',
+      label: "Remove anyone's files",
+      group: 'Tickets',
+      description: 'Remove files.',
+      lockedRoles: ['MECHANIC'],
+      defaultRoles: ['ADMIN'],
+      adminOnly: false,
     },
   ]);
   db.roleEvent.findMany.mockResolvedValue([]);
@@ -73,6 +85,7 @@ const role = (
   description: `${name} does things`,
   isBuiltIn: true,
   isSystemAdmin: false,
+  ceiling: 'level',
   copiedFrom: null,
   sortOrder,
   ...extra,
@@ -85,16 +98,21 @@ describe('RolesAdminService.page (AC-17)', () => {
       .mockResolvedValueOnce([
         role('C_ZETA', 'zeta crew', 9, {
           isBuiltIn: false,
+          ceiling: 'level',
           copiedFrom: 'MECHANIC',
         }),
-        role('MECHANIC', 'Mechanic', 2),
-        role('C_ALPHA', 'Alpha crew', 9, { isBuiltIn: false }),
-        role('ADMIN', 'Admin', 0, { isSystemAdmin: true }),
+        role('MECHANIC', 'Mechanic', 2, { ceiling: 'defaults' }),
+        role('C_ALPHA', 'Alpha crew', 9, {
+          isBuiltIn: false,
+          ceiling: 'level',
+        }),
+        role('ADMIN', 'Admin', 0, { isSystemAdmin: true, ceiling: 'locked' }),
       ])
       .mockResolvedValueOnce([{ code: 'MECHANIC', name: 'Mechanic' }]);
     db.rolePermission.findMany.mockResolvedValue([
       { role: 'ADMIN', key: 'ticket.assign' },
       { role: 'ADMIN', key: 'ticket.view' },
+      { role: 'ADMIN', key: 'audit.view' },
       { role: 'MECHANIC', key: 'ticket.view' },
     ]);
     db.userRoleAssignment.groupBy
@@ -147,7 +165,7 @@ describe('RolesAdminService.page (AC-17)', () => {
     });
     // Cells in catalog order, an empty list for a role holding nothing
     expect(page.cells).toEqual({
-      ADMIN: ['ticket.view', 'ticket.assign'],
+      ADMIN: ['ticket.view', 'audit.view', 'ticket.assign'],
       MECHANIC: ['ticket.view'],
       C_ALPHA: [],
       C_ZETA: [],
@@ -155,7 +173,7 @@ describe('RolesAdminService.page (AC-17)', () => {
     expect(
       page.groups.map((g) => [g.name, g.permissions.map((p) => p.key)]),
     ).toEqual([
-      ['Tickets', ['ticket.view', 'ticket.assign']],
+      ['Tickets', ['ticket.view', 'ticket.assign', 'ticket.files.remove_any']],
       ['Records', ['audit.view']],
     ]);
     expect(page.groups[1].permissions[0]).toEqual({
@@ -164,6 +182,31 @@ describe('RolesAdminService.page (AC-17)', () => {
       description: 'Read who did what.',
       lockedRoles: ['ADMIN'],
       defaultRoles: ['ADMIN'],
+      adminOnly: true,
+    });
+    expect(page.groups[0].permissions[0].adminOnly).toBe(false);
+    // Suite spec 0024, AC-7: ceiling, adminOnlyHeld, and blocked map
+    expect(
+      page.roles.map((r) => ({
+        code: r.code,
+        ceiling: r.ceiling,
+        adminOnlyHeld: r.adminOnlyHeld,
+      })),
+    ).toEqual([
+      { code: 'ADMIN', ceiling: 'locked', adminOnlyHeld: 1 },
+      { code: 'MECHANIC', ceiling: 'defaults', adminOnlyHeld: 0 },
+      { code: 'C_ALPHA', ceiling: 'level', adminOnlyHeld: 0 },
+      { code: 'C_ZETA', ceiling: 'level', adminOnlyHeld: 0 },
+    ]);
+    expect(page.blocked).toEqual({
+      ADMIN: 'ALL_LOCKED',
+      MECHANIC: {
+        'audit.view': 'ADMIN_ONLY',
+        'ticket.assign': 'NOT_IN_ROLE',
+        'ticket.files.remove_any': 'LOCKED',
+      },
+      C_ALPHA: { 'audit.view': 'ADMIN_ONLY' },
+      C_ZETA: { 'audit.view': 'ADMIN_ONLY' },
     });
   });
 
@@ -186,12 +229,17 @@ describe('RolesAdminService.page (AC-17)', () => {
   it('offers no custom roles for a system with no permission keys', async () => {
     const { service, db } = build();
     db.systemPermission.findMany.mockResolvedValue([]);
-    db.systemRole.findMany.mockResolvedValue([role('ADMIN', 'Admin', 0)]);
+    db.systemRole.findMany.mockResolvedValue([
+      role('ADMIN', 'Admin', 0, { isSystemAdmin: true, ceiling: null }),
+    ]);
     db.rolePermission.findMany.mockResolvedValue([]);
     db.userRoleAssignment.groupBy.mockResolvedValue([]);
     const page = await service.page(SystemType.BMS, true);
     expect(page.supportsCustomRoles).toBe(false);
     expect(page.groups).toEqual([]);
+    expect(page.roles[0].ceiling).toBeNull();
+    expect(page.roles[0].adminOnlyHeld).toBe(0);
+    expect(page.blocked).toEqual({ ADMIN: {} });
   });
 });
 

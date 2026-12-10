@@ -3,6 +3,7 @@ import { Prisma, RoleEventKind, type SystemType } from '@prisma/client';
 import { PrismaService } from '../../shared/prisma.service';
 import { coded } from '../errors';
 import { liveRoleWhere } from './live-roles';
+import { cellCeilingStatus } from './role-ceiling';
 import {
   CUSTOM_ROLE_LIMIT,
   DESCRIPTION_LENGTH_MESSAGE,
@@ -29,6 +30,8 @@ export type CreatedRole = {
   cells: string[];
   /** The matrix version after the create: the page's next save sends it. */
   version: number;
+  /** Suite spec 0024, AC-5: source keys that were on but dropped by the custom role's ceiling. */
+  dropped: string[];
 };
 
 type Tx = Prisma.TransactionClient;
@@ -91,14 +94,19 @@ export class CustomRolesService {
     system: SystemType,
     input: { name: string; description?: string; from: string },
   ): Promise<CreatedRole> {
-    let result: { code: string; version: number };
+    let result: { code: string; version: number; dropped: string[] };
     try {
       result = await this.prisma.$transaction(async (tx) => {
         // One create per system at a time: the limit and the code pick can't race
         await this.lockSystem(tx, system);
         const permissions = await tx.systemPermission.findMany({
           where: { system },
-          select: { key: true },
+          select: {
+            key: true,
+            adminOnly: true,
+            lockedRoles: true,
+            defaultRoles: true,
+          },
           orderBy: { sortOrder: 'asc' },
         });
         // AC-27: only a system that uses WeLinc permissions can have custom roles
@@ -159,22 +167,36 @@ export class CustomRolesService {
             // Custom roles sort by name after the built in ones; this only keeps the column filled
             sortOrder: 1000,
             isSystemAdmin: false,
+            // Suite spec 0024, AC-3: a custom role's ceiling is always level
+            ceiling: 'level',
             isBuiltIn: false,
             copiedFrom: source.code,
             createdById: actor.id,
           },
         });
 
-        // AC-23: the source's saved cells, never a draft; a key with no row is off
+        // AC-23 and spec 0024 AC-5: copy the source's saved cells, dropping any key above the
+        // custom role's level ceiling (adminOnly keys saved off); a key with no row is off
         const saved = await tx.rolePermission.findMany({
           where: { system, role: source.code },
           select: { key: true, allowed: true },
         });
         const savedAt = new Map(saved.map((c) => [c.key, c.allowed]));
-        const cells = permissions.map((p) => ({
-          key: p.key,
-          allowed: savedAt.get(p.key) ?? false,
-        }));
+        const newRole = { code, ceiling: 'level' as const };
+        const dropped: string[] = [];
+        const cells = permissions.map((p) => {
+          const sourceAllowed = savedAt.get(p.key) ?? false;
+          const status = cellCeilingStatus(newRole, {
+            adminOnly: p.adminOnly === true,
+            lockedRoles: p.lockedRoles ?? [],
+            defaultRoles: p.defaultRoles ?? [],
+          });
+          if (status !== 'free') {
+            if (sourceAllowed) dropped.push(p.key);
+            return { key: p.key, allowed: false };
+          }
+          return { key: p.key, allowed: sourceAllowed };
+        });
         await tx.rolePermission.createMany({
           data: cells.map((c) => ({
             system,
@@ -207,7 +229,7 @@ export class CustomRolesService {
           },
         });
         const version = await this.raiseVersion(tx, system);
-        return { code, version };
+        return { code, version, dropped };
       });
     } catch (error) {
       // The partial unique index on live custom names, should a check above ever miss
@@ -230,6 +252,7 @@ export class CustomRolesService {
       role,
       cells: page.cells[result.code] ?? [],
       version: result.version,
+      dropped: result.dropped,
     };
   }
 

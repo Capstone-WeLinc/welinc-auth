@@ -166,6 +166,8 @@ export async function upsertSeedCustomRoles(
       isSystemAdmin: false,
       isBuiltIn: false,
       copiedFrom: r.from,
+      // Suite spec 0024 AC-3: a custom role's ceiling is always level
+      ceiling: 'level',
       deletedAt: null,
     };
     await tx.systemRole.upsert({
@@ -178,14 +180,14 @@ export async function upsertSeedCustomRoles(
 
 type Cell = { key: string; allowed: boolean };
 
-/** The cells a copy of `from` gets in the portal: its saved cells, a key with no row is off. */
+/** The cells a copy of `from` gets in the portal: its saved cells, a key with no row or an Admin only key is off. */
 async function copiedCells(
   tx: Prisma.TransactionClient,
   r: SeedCustomRole,
 ): Promise<Cell[]> {
   const keys = await tx.systemPermission.findMany({
     where: { system: r.system },
-    select: { key: true },
+    select: { key: true, adminOnly: true },
     orderBy: { sortOrder: 'asc' },
   });
   const saved = await tx.rolePermission.findMany({
@@ -193,9 +195,10 @@ async function copiedCells(
     select: { key: true, allowed: true },
   });
   const savedAt = new Map(saved.map((c) => [c.key, c.allowed]));
+  // Suite spec 0024 AC-5: the copy never carries an Admin only key
   return keys.map((k) => ({
     key: k.key,
-    allowed: savedAt.get(k.key) ?? false,
+    allowed: k.adminOnly ? false : (savedAt.get(k.key) ?? false),
   }));
 }
 

@@ -1490,7 +1490,7 @@
             }
           },
           "409": {
-            "description": "`LOCKED_CELL` or `MATRIX_STALE`",
+            "description": "`ABOVE_ROLE_LEVEL`, `LOCKED_CELL` or `MATRIX_STALE`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1503,6 +1503,7 @@
                         "code": {
                           "type": "string",
                           "enum": [
+                            "ABOVE_ROLE_LEVEL",
                             "LOCKED_CELL",
                             "MATRIX_STALE"
                           ]

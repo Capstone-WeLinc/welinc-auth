@@ -49,7 +49,15 @@ function build(opts: {
   roles?: RoleRow[];
   /** The row `FOR UPDATE` finds for the role being read or changed; null means none. */
   locked?: { name: string; description: string; is_built_in: boolean } | null;
-  keys?: string[];
+  keys?: (
+    | string
+    | {
+        key: string;
+        adminOnly?: boolean;
+        lockedRoles?: string[];
+        defaultRoles?: string[];
+      }
+  )[];
   saved?: { key: string; allowed: boolean }[];
   holders?: number;
   hasSystem?: boolean;
@@ -94,9 +102,16 @@ function build(opts: {
     return [];
   });
   db.systemPermission.findMany.mockResolvedValue(
-    (opts.keys ?? ['ticket.view', 'ticket.work', 'ai.use']).map((key) => ({
-      key,
-    })),
+    (opts.keys ?? ['ticket.view', 'ticket.work', 'ai.use']).map((entry) =>
+      typeof entry === 'string'
+        ? { key: entry, adminOnly: false, lockedRoles: [], defaultRoles: [] }
+        : {
+            key: entry.key,
+            adminOnly: entry.adminOnly ?? false,
+            lockedRoles: entry.lockedRoles ?? [],
+            defaultRoles: entry.defaultRoles ?? [],
+          },
+    ),
   );
   db.systemRole.findMany.mockResolvedValue(opts.roles ?? BUILT_INS);
   db.rolePermission.findMany.mockResolvedValue(opts.saved ?? []);
@@ -149,6 +164,7 @@ describe('create', () => {
       name: 'Tire specialist',
       isBuiltIn: false,
       isSystemAdmin: false,
+      ceiling: 'level',
       copiedFrom: 'MECHANIC',
       createdById: ACTOR.id,
     });
@@ -175,6 +191,56 @@ describe('create', () => {
     expect(created.version).toBe(8);
     expect(created.cells).toEqual(['ticket.view']);
     expect(created.role.code).toBe('C_TIRE_SPECIALIST');
+    expect(created.dropped).toEqual([]);
+  });
+
+  // covers: suite spec 0024 AC-3, AC-5 (critical scenario: copy from Admin)
+  it('gives every custom role ceiling level, saves adminOnly keys off and lists them in dropped', async () => {
+    const { service, db } = build({
+      keys: [
+        { key: 'ticket.view', adminOnly: false },
+        { key: 'audit.view', adminOnly: true },
+        { key: 'team.manage', adminOnly: true, lockedRoles: ['ADMIN'] },
+        { key: 'settings.manage', adminOnly: true, lockedRoles: ['ADMIN'] },
+      ],
+      saved: [
+        { key: 'ticket.view', allowed: true },
+        { key: 'audit.view', allowed: true },
+        { key: 'team.manage', allowed: true },
+        { key: 'settings.manage', allowed: true },
+      ],
+    });
+    const created = await service.create(ACTOR, VRMS, {
+      name: 'Shop lead',
+      from: 'ADMIN',
+    });
+
+    expect(db.systemRole.create.mock.calls[0][0].data).toMatchObject({
+      code: 'C_SHOP_LEAD',
+      ceiling: 'level',
+      copiedFrom: 'ADMIN',
+    });
+    const cells = db.rolePermission.createMany.mock.calls[0][0].data;
+    expect(cells.map((c: any) => [c.key, c.allowed])).toEqual([
+      ['ticket.view', true],
+      ['audit.view', false],
+      ['team.manage', false],
+      ['settings.manage', false],
+    ]);
+    const changes = db.permissionChange.createMany.mock.calls[0][0].data;
+    expect(changes.map((c: any) => [c.key, c.before, c.after, c.note])).toEqual(
+      [
+        ['ticket.view', null, true, 'Created from Admin'],
+        ['audit.view', null, false, 'Created from Admin'],
+        ['team.manage', null, false, 'Created from Admin'],
+        ['settings.manage', null, false, 'Created from Admin'],
+      ],
+    );
+    expect(created.dropped).toEqual([
+      'audit.view',
+      'team.manage',
+      'settings.manage',
+    ]);
   });
 
   it('refuses a system with no permission keys (AC-27)', async () => {

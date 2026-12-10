@@ -167,6 +167,8 @@ model SystemPermission {
   // Suite spec 0018: built in roles whose catalog default is on; written only by catalog:sync,
   // read by the Roles page's Reset to defaults
   defaultRoles String[]        @default([]) @map("default_roles") @db.VarChar(40)
+  // Suite spec 0024, AC-1: only a locked (admin) role may hold this key; written only by catalog:sync
+  adminOnly    Boolean         @default(false) @map("admin_only")
   systemRef   System           @relation(fields: [system], references: [code], onDelete: Restrict, onUpdate: Restrict)
   cells       RolePermission[]
 
@@ -268,6 +270,9 @@ model SystemRole {
   sortOrder       Int                  @map("sort_order")
   // Exactly one per system, checked by the sync
   isSystemAdmin   Boolean              @default(false) @map("is_system_admin")
+  // Suite spec 0024, AC-2 and AC-3: 'locked', 'level' or 'defaults' for systems with permissions,
+  // null for systems without. Checked by SQL CHECK constraints in the migration.
+  ceiling         String?              @db.VarChar(10)
   // Suite spec 0018: false for a custom role made in the portal. catalog:sync plans only built in
   // rows. A CHECK (migration SQL) keeps a custom role from ever being the admin role, and a
   // partial unique index keeps live custom names unique per system ignoring case.

@@ -11,12 +11,21 @@ export type RoleAssignment = { role: RoleCode; system: SystemType };
 /** The shape every role code must have (AC-3, and the DTOs). */
 export const ROLE_CODE_RE = /^[A-Z][A-Z0-9_]{1,39}$/;
 
+/** Suite spec 0024, AC-2: the most a role may ever hold in a system with permissions. */
+export const ROLE_CEILINGS = ['locked', 'level', 'defaults'] as const;
+export type RoleCeiling = (typeof ROLE_CEILINGS)[number];
+
 export type RoleDefinition = {
   code: RoleCode;
   name: string;
   description: string;
   /** Exactly one role per system carries this: the system's admin (AC-14). */
   isSystemAdmin?: boolean;
+  /**
+   * Suite spec 0024, AC-2: optional on systems with permissions; defaults to 'locked' for
+   * the isSystemAdmin role and 'level' for the others. Left out on systems without permissions.
+   */
+  ceiling?: RoleCeiling;
 };
 
 export type SystemDefinition = {
@@ -50,4 +59,6 @@ export type PermissionDefinition = {
   defaults: Record<RoleCode, boolean>;
   /** Roles whose cell always equals its default: no edit changes it, the sync resets it. */
   lockedRoles?: RoleCode[];
+  /** Suite spec 0024, AC-1: only a locked (admin) role may hold this key. */
+  adminOnly?: boolean;
 };

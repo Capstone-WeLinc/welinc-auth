@@ -11,30 +11,93 @@ type Cell = { role: string; key: string; allowed: boolean };
 function setup() {
   const state = {
     version: 3,
-    roles: ['ADMIN', 'CHIEF_MECHANIC', 'MECHANIC'],
+    roles: [
+      { code: 'ADMIN', name: 'Admin', ceiling: 'locked' },
+      { code: 'CHIEF_MECHANIC', name: 'Chief Mechanic', ceiling: 'level' },
+      { code: 'MECHANIC', name: 'Mechanic', ceiling: 'defaults' },
+      { code: 'C_LEAD', name: 'Lead Mechanic', ceiling: 'level' },
+    ],
     permissions: [
       {
         key: 'ticket.view',
         label: 'See tickets',
         group: 'Tickets',
         description: 'd',
+        adminOnly: false,
         lockedRoles: [] as string[],
+        defaultRoles: ['ADMIN', 'CHIEF_MECHANIC', 'MECHANIC'],
+      },
+      {
+        key: 'ticket.create',
+        label: 'Create tickets and pick mechanics',
+        group: 'Tickets',
+        description: 'd',
+        adminOnly: false,
+        lockedRoles: [] as string[],
+        defaultRoles: ['ADMIN'],
+      },
+      {
+        key: 'ticket.costs.view',
+        label: 'See costs',
+        group: 'Tickets',
+        description: 'd',
+        adminOnly: false,
+        lockedRoles: [] as string[],
+        defaultRoles: ['ADMIN', 'CHIEF_MECHANIC'],
+      },
+      {
+        key: 'ai.use',
+        label: 'Use AI diagnosis',
+        group: 'Tickets',
+        description: 'd',
+        adminOnly: false,
+        lockedRoles: [] as string[],
+        defaultRoles: ['ADMIN', 'CHIEF_MECHANIC', 'MECHANIC'],
       },
       {
         key: 'team.manage',
         label: 'Manage the team',
         group: 'Admin',
         description: 'd',
+        adminOnly: true,
         lockedRoles: ['ADMIN'],
+        defaultRoles: ['ADMIN'],
+      },
+      {
+        key: 'settings.manage',
+        label: 'Change settings and modules',
+        group: 'Admin',
+        description: 'd',
+        adminOnly: true,
+        lockedRoles: ['ADMIN'],
+        defaultRoles: ['ADMIN'],
       },
     ],
     cells: [
       { role: 'ADMIN', key: 'ticket.view', allowed: true },
       { role: 'CHIEF_MECHANIC', key: 'ticket.view', allowed: true },
       { role: 'MECHANIC', key: 'ticket.view', allowed: false },
+      { role: 'C_LEAD', key: 'ticket.view', allowed: true },
+      { role: 'ADMIN', key: 'ticket.create', allowed: true },
+      { role: 'CHIEF_MECHANIC', key: 'ticket.create', allowed: false },
+      { role: 'MECHANIC', key: 'ticket.create', allowed: false },
+      { role: 'C_LEAD', key: 'ticket.create', allowed: false },
+      { role: 'ADMIN', key: 'ticket.costs.view', allowed: true },
+      { role: 'CHIEF_MECHANIC', key: 'ticket.costs.view', allowed: true },
+      { role: 'MECHANIC', key: 'ticket.costs.view', allowed: false },
+      { role: 'C_LEAD', key: 'ticket.costs.view', allowed: false },
+      { role: 'ADMIN', key: 'ai.use', allowed: true },
+      { role: 'CHIEF_MECHANIC', key: 'ai.use', allowed: true },
+      { role: 'MECHANIC', key: 'ai.use', allowed: true },
+      { role: 'C_LEAD', key: 'ai.use', allowed: true },
       { role: 'ADMIN', key: 'team.manage', allowed: true },
       { role: 'CHIEF_MECHANIC', key: 'team.manage', allowed: false },
       { role: 'MECHANIC', key: 'team.manage', allowed: false },
+      { role: 'C_LEAD', key: 'team.manage', allowed: false },
+      { role: 'ADMIN', key: 'settings.manage', allowed: true },
+      { role: 'CHIEF_MECHANIC', key: 'settings.manage', allowed: false },
+      { role: 'MECHANIC', key: 'settings.manage', allowed: false },
+      { role: 'C_LEAD', key: 'settings.manage', allowed: false },
     ] as Cell[],
     history: [] as Record<string, unknown>[],
   };
@@ -48,9 +111,7 @@ function setup() {
       findUnique: jest.fn(async () => ({ version: state.version })),
     },
     systemRole: {
-      findMany: jest.fn(async () =>
-        state.roles.map((code) => ({ code, name: code })),
-      ),
+      findMany: jest.fn(async () => state.roles),
     },
     systemPermission: { findMany: jest.fn(async () => state.permissions) },
     rolePermission: {
@@ -108,7 +169,7 @@ describe('PATCH /auth/admin/permissions/:system (AC-27)', () => {
       changes: [{ role: 'MECHANIC', key: 'ticket.view', allowed: true }],
     });
     expect(matrix.version).toBe(4);
-    expect(matrix.grants.MECHANIC).toEqual(['ticket.view']);
+    expect(matrix.grants.MECHANIC).toEqual(['ticket.view', 'ai.use']);
     expect(state.history).toEqual([
       expect.objectContaining({
         role: 'MECHANIC',
@@ -179,7 +240,7 @@ describe('PATCH /auth/admin/permissions/:system (AC-27)', () => {
     const { service, state, alerts, actor } = setup();
     const matrix = await service.update(actor, 'VRMS', {
       version: 3,
-      changes: [{ role: 'ADMIN', key: 'ticket.view', allowed: true }],
+      changes: [{ role: 'CHIEF_MECHANIC', key: 'ticket.view', allowed: true }],
     });
     expect(matrix.version).toBe(3);
     expect(state.history).toEqual([]);
@@ -195,5 +256,227 @@ describe('PATCH /auth/admin/permissions/:system (AC-27)', () => {
     await expect(
       service.update(actor, 'VRMS', { version: 3, changes: [cell, cell] }),
     ).rejects.toEqual(code('VALIDATION_FAILED'));
+  });
+});
+
+describe('PATCH /auth/admin/permissions/:system role ceilings (suite spec 0024, AC-4)', () => {
+  // covers: critical scenario 1 (Chief ticket.create saved; Chief settings.manage 409)
+  it('allows Chief Mechanic to gain ticket.create and refuses settings.manage with 409 ABOVE_ROLE_LEVEL', async () => {
+    const { service, state, actor } = setup();
+    const saved = await service.update(actor, 'VRMS', {
+      version: 3,
+      changes: [
+        { role: 'CHIEF_MECHANIC', key: 'ticket.create', allowed: true },
+      ],
+    });
+    expect(saved.version).toBe(4);
+    expect(saved.grants.CHIEF_MECHANIC).toContain('ticket.create');
+
+    await expect(
+      service.update(actor, 'VRMS', {
+        version: 4,
+        changes: [
+          { role: 'CHIEF_MECHANIC', key: 'settings.manage', allowed: true },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'ABOVE_ROLE_LEVEL',
+        message: "Chief Mechanic can't have Change settings and modules.",
+        details: {
+          cells: [{ role: 'CHIEF_MECHANIC', key: 'settings.manage' }],
+        },
+      },
+    });
+    expect(state.version).toBe(4);
+  });
+
+  // covers: critical scenario 2 (Mechanic ticket.costs.view 409; Mechanic ai.use off then on saved)
+  it('refuses Mechanic ticket.costs.view with 409, and allows Mechanic ai.use off then back on', async () => {
+    const { service, actor } = setup();
+    await expect(
+      service.update(actor, 'VRMS', {
+        version: 3,
+        changes: [
+          { role: 'MECHANIC', key: 'ticket.costs.view', allowed: true },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'ABOVE_ROLE_LEVEL',
+        message: "Mechanic can't have See costs.",
+        details: {
+          cells: [{ role: 'MECHANIC', key: 'ticket.costs.view' }],
+        },
+      },
+    });
+
+    const off = await service.update(actor, 'VRMS', {
+      version: 3,
+      changes: [{ role: 'MECHANIC', key: 'ai.use', allowed: false }],
+      note: 'Pause AI for mechanics',
+    });
+    expect(off.version).toBe(4);
+    expect(off.grants.MECHANIC).not.toContain('ai.use');
+
+    const backOn = await service.update(actor, 'VRMS', {
+      version: 4,
+      changes: [{ role: 'MECHANIC', key: 'ai.use', allowed: true }],
+    });
+    expect(backOn.version).toBe(5);
+    expect(backOn.grants.MECHANIC).toContain('ai.use');
+  });
+
+  // covers: critical scenario 3 (Any change to an Admin cell -> 409 LOCKED_CELL)
+  it('refuses any change to an Admin cell in either direction with 409 LOCKED_CELL', async () => {
+    const { service, state, actor } = setup();
+    for (const allowed of [false, true]) {
+      await expect(
+        service.update(actor, 'VRMS', {
+          version: 3,
+          changes: [{ role: 'ADMIN', key: 'ticket.view', allowed }],
+          note: 'Testing admin lock',
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: {
+          code: 'LOCKED_CELL',
+          details: { cells: [{ role: 'ADMIN', key: 'ticket.view' }] },
+        },
+      });
+    }
+    expect(state.version).toBe(3);
+    expect(state.history).toEqual([]);
+  });
+
+  it('checks custom roles with their stored level ceiling', async () => {
+    const { service, actor } = setup();
+    await expect(
+      service.update(actor, 'VRMS', {
+        version: 3,
+        changes: [{ role: 'C_LEAD', key: 'settings.manage', allowed: true }],
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'ABOVE_ROLE_LEVEL',
+        message: "Lead Mechanic can't have Change settings and modules.",
+        details: { cells: [{ role: 'C_LEAD', key: 'settings.manage' }] },
+      },
+    });
+
+    const saved = await service.update(actor, 'VRMS', {
+      version: 3,
+      changes: [{ role: 'C_LEAD', key: 'ticket.create', allowed: true }],
+    });
+    expect(saved.grants.C_LEAD).toContain('ticket.create');
+  });
+
+  it('refuses the whole request, lists every failing cell in details.cells, and enforces AC-4 check order', async () => {
+    const { service, state, actor } = setup();
+    // Valid + two above-ceiling cells: nothing saved, both failing cells listed, first named
+    await expect(
+      service.update(actor, 'VRMS', {
+        version: 3,
+        changes: [
+          { role: 'CHIEF_MECHANIC', key: 'ticket.create', allowed: true },
+          { role: 'CHIEF_MECHANIC', key: 'settings.manage', allowed: true },
+          { role: 'MECHANIC', key: 'ticket.costs.view', allowed: true },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'ABOVE_ROLE_LEVEL',
+        message: "Chief Mechanic can't have Change settings and modules.",
+        details: {
+          cells: [
+            { role: 'CHIEF_MECHANIC', key: 'settings.manage' },
+            { role: 'MECHANIC', key: 'ticket.costs.view' },
+          ],
+        },
+      },
+    });
+    expect(
+      state.cells.find(
+        (c) => c.role === 'CHIEF_MECHANIC' && c.key === 'ticket.create',
+      )?.allowed,
+    ).toBe(false);
+    expect(state.history).toEqual([]);
+
+    // Order: UNKNOWN_ROLE beats UNKNOWN_PERMISSION, LOCKED_CELL, ABOVE_ROLE_LEVEL
+    await expect(
+      service.update(actor, 'VRMS', {
+        version: 3,
+        changes: [
+          { role: 'CHIEF_MECHANIC', key: 'settings.manage', allowed: true },
+          { role: 'ADMIN', key: 'ticket.view', allowed: false },
+          { role: 'CHIEF_MECHANIC', key: 'no.such.key', allowed: true },
+          { role: 'NO_SUCH_ROLE', key: 'ticket.view', allowed: true },
+        ],
+      }),
+    ).rejects.toEqual(code('UNKNOWN_ROLE'));
+
+    // Order: UNKNOWN_PERMISSION beats LOCKED_CELL and ABOVE_ROLE_LEVEL
+    await expect(
+      service.update(actor, 'VRMS', {
+        version: 3,
+        changes: [
+          { role: 'CHIEF_MECHANIC', key: 'settings.manage', allowed: true },
+          { role: 'ADMIN', key: 'ticket.view', allowed: false },
+          { role: 'CHIEF_MECHANIC', key: 'no.such.key', allowed: true },
+        ],
+      }),
+    ).rejects.toEqual(code('UNKNOWN_PERMISSION'));
+
+    // Order: LOCKED_CELL beats ABOVE_ROLE_LEVEL
+    await expect(
+      service.update(actor, 'VRMS', {
+        version: 3,
+        changes: [
+          { role: 'CHIEF_MECHANIC', key: 'settings.manage', allowed: true },
+          { role: 'ADMIN', key: 'ticket.view', allowed: false },
+        ],
+      }),
+    ).rejects.toEqual(code('LOCKED_CELL'));
+  });
+
+  it('treats allowed: true on a cell already on above ceiling as a no-op, and still needs a note to turn it off', async () => {
+    const { service, state, alerts, actor } = setup();
+    // Simulate a pre-sync cell that is still on above ceiling
+    state.cells.find(
+      (c) => c.role === 'CHIEF_MECHANIC' && c.key === 'settings.manage',
+    )!.allowed = true;
+
+    const noop = await service.update(actor, 'VRMS', {
+      version: 3,
+      changes: [
+        { role: 'CHIEF_MECHANIC', key: 'settings.manage', allowed: true },
+      ],
+    });
+    expect(noop.version).toBe(3);
+    expect(state.history).toEqual([]);
+    expect(alerts.send).not.toHaveBeenCalled();
+
+    await expect(
+      service.update(actor, 'VRMS', {
+        version: 3,
+        changes: [
+          { role: 'CHIEF_MECHANIC', key: 'settings.manage', allowed: false },
+        ],
+      }),
+    ).rejects.toEqual(code('NOTE_REQUIRED'));
+
+    const turnedOff = await service.update(actor, 'VRMS', {
+      version: 3,
+      changes: [
+        { role: 'CHIEF_MECHANIC', key: 'settings.manage', allowed: false },
+      ],
+      note: 'Removing pre-sync admin key',
+    });
+    expect(turnedOff.version).toBe(4);
+    expect(turnedOff.grants.CHIEF_MECHANIC).not.toContain('settings.manage');
   });
 });

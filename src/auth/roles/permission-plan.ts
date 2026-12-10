@@ -1,9 +1,12 @@
 import type { SystemType } from '@prisma/client';
 import {
   PERMISSION_KEY_RE,
+  ROLE_CEILINGS,
   type PermissionDefinition,
+  type RoleCeiling,
   type SystemDefinition,
 } from './catalog.types';
+import { cellsAboveCeiling, effectiveCeiling } from './role-ceiling';
 
 // Spec 0013, AC-25: what `catalog:sync` changes in a system's permission matrix, and every reason
 // it refuses. Pure, like catalog-plan.ts: the runner reads the database, calls
@@ -12,6 +15,8 @@ import {
 
 /** The actor name on every `permission_changes` row the sync writes (AC-25). */
 export const CATALOG_SYNC_ACTOR = 'Catalog sync';
+/** Suite spec 0024, AC-6: the note on every ceiling turn off row the sync writes. */
+export const CEILING_OFF_NOTE = 'Above its level, turned off';
 
 const LABEL_MAX = 100;
 const GROUP_MAX = 40;
@@ -27,6 +32,8 @@ export type CurrentPermission = {
   lockedRoles: string[];
   /** Suite spec 0018: the roles whose default is on, sorted (Reset to defaults reads it). */
   defaultRoles: string[];
+  /** Suite spec 0024, AC-1: only a locked (admin) role may hold this key. */
+  adminOnly: boolean;
 };
 
 export type CurrentCell = {
@@ -46,21 +53,24 @@ export type CellChange = {
   key: string;
   before: boolean | null;
   after: boolean | null;
+  note?: string;
 };
 
 export type PermissionPlan = {
   system: SystemType;
-  /** `system_permissions` rows to write: new keys, and keys whose label, order, locks or defaults changed. */
+  /** `system_permissions` rows to write: new keys, and keys whose label, order, locks, defaults or adminOnly changed. */
   upserts: PermissionRow[];
   /** Keys that left the file. Their cells are in `cellDeletes`. */
   deletes: string[];
   /** Missing cells, written with their default and no history row. */
   cellInserts: CellRow[];
-  /** Locked cells that differed from their default, set back to it. */
+  /** Locked cells (locked role or lockedRoles) that differed from their default, set back to it. */
   cellResets: CellRow[];
+  /** Suite spec 0024, AC-6: on cells above their role's ceiling, turned off before any write. */
+  ceilingOffs: CellRow[];
   /** Cells whose key or role left the file; deleted before the key or role goes. */
   cellDeletes: { role: string; key: string }[];
-  /** One history row per reset or deleted cell. */
+  /** One history row per reset, ceiling turn off or deleted cell. */
   changes: CellChange[];
   /** True when anything above is not empty: the matrix version goes up by one. */
   bump: boolean;
@@ -77,6 +87,7 @@ function rowsOf(definitions: PermissionDefinition[]): PermissionRow[] {
     defaultRoles: Object.keys(p.defaults)
       .filter((role) => p.defaults[role])
       .sort(),
+    adminOnly: p.adminOnly === true,
   }));
 }
 
@@ -91,7 +102,8 @@ function sameRow(a: PermissionRow, b: PermissionRow): boolean {
     a.description === b.description &&
     a.sortOrder === b.sortOrder &&
     sameList(a.lockedRoles, b.lockedRoles) &&
-    sameList(a.defaultRoles, b.defaultRoles)
+    sameList(a.defaultRoles, b.defaultRoles) &&
+    a.adminOnly === b.adminOnly
   );
 }
 
@@ -112,13 +124,30 @@ function textError(
   return null;
 }
 
-/** Every reason the permissions in one system's file can't be synced (AC-25). */
+/** Every reason the permissions in one system's file can't be synced (AC-25, spec 0024 AC-2). */
 export function permissionFileErrors(definition: SystemDefinition): string[] {
   const { system } = definition;
+  const permissions = definition.permissions ?? [];
+  // Spec 0024, AC-11: systems without permissions run no permission or ceiling validation
+  if (permissions.length === 0) return [];
+
   const roles = new Set(definition.roles.map((r) => r.code));
   const errors: string[] = [];
+
+  for (const role of definition.roles) {
+    if (role.ceiling !== undefined && !ROLE_CEILINGS.includes(role.ceiling)) {
+      errors.push(
+        `${system} role ${role.code}: ceiling must be one of ${ROLE_CEILINGS.join(', ')}`,
+      );
+    } else if (role.isSystemAdmin && effectiveCeiling(role) !== 'locked') {
+      errors.push(
+        `${system} role ${role.code}: the isSystemAdmin role must have ceiling 'locked'`,
+      );
+    }
+  }
+
   const seen = new Set<string>();
-  for (const p of definition.permissions ?? []) {
+  for (const p of permissions) {
     const key = String(p.key);
     if (!PERMISSION_KEY_RE.test(key) || key.length > 60) {
       errors.push(
@@ -150,6 +179,15 @@ export function permissionFileErrors(definition: SystemDefinition): string[] {
       if (!(role in defaults))
         errors.push(`${system} permission ${key}: no default for ${role}`);
     }
+    if (p.adminOnly === true) {
+      for (const role of definition.roles) {
+        if (!role.isSystemAdmin && defaults[role.code] === true) {
+          errors.push(
+            `${system} permission ${key}: adminOnly key can't default to on for non-admin role ${role.code}`,
+          );
+        }
+      }
+    }
     const locked = p.lockedRoles ?? [];
     if (new Set(locked).size !== locked.length)
       errors.push(`${system} permission ${key}: a locked role is listed twice`);
@@ -163,12 +201,15 @@ export function permissionFileErrors(definition: SystemDefinition): string[] {
   return errors;
 }
 
+export type CurrentCustomRole =
+  string | { code: string; ceiling: RoleCeiling | null };
+
 /**
- * The plan for one system (AC-25): write `system_permissions` from the file, insert missing cells
- * with their default, never overwrite an unlocked cell, set every locked cell to its default, and
- * delete the cells of keys or roles that left the file (custom roles never count as left). Call
- * it only when permissionFileErrors
- * found nothing.
+ * The plan for one system (AC-25, spec 0024 AC-6): write `system_permissions` from the file,
+ * insert missing cells with their default, reset every locked cell (locked role or lockedRoles)
+ * to its default, turn off any remaining on cell above its role's ceiling (built in or custom,
+ * live or archived), and delete the cells of keys or roles that left the file (custom roles
+ * never count as left). Call it only when permissionFileErrors found nothing.
  */
 export function planPermissionSync(
   definition: SystemDefinition,
@@ -176,11 +217,11 @@ export function planPermissionSync(
     permissions: CurrentPermission[];
     cells: CurrentCell[];
     /**
-     * Suite spec 0018 child 0002, AC-30: the system's custom role codes (live or archived). Their
-     * cells belong to the runtime: the sync never adds, resets or removes them, except when the
-     * key itself leaves the file.
+     * Suite spec 0018 child 0002, AC-30 (amended by spec 0024, AC-6): the system's custom roles
+     * (live or archived). The sync never adds or resets custom cells, except turning off cells
+     * above their stored `level` ceiling or removing cells when the key itself leaves the file.
      */
-    customRoles?: readonly string[];
+    customRoles?: readonly CurrentCustomRole[];
   },
 ): PermissionPlan {
   const { system } = definition;
@@ -189,7 +230,20 @@ export function planPermissionSync(
   const wanted = rowsOf(definitions);
   const wantedKeys = new Set(wanted.map((p) => p.key));
   const roleSet = new Set(roles);
-  const customSet = new Set(current.customRoles ?? []);
+  const customRoleList: { code: string; ceiling: RoleCeiling | null }[] = (
+    current.customRoles ?? []
+  ).map((r) =>
+    typeof r === 'string'
+      ? { code: r, ceiling: 'level' }
+      : { code: r.code, ceiling: r.ceiling ?? 'level' },
+  );
+  const customSet = new Set(customRoleList.map((r) => r.code));
+
+  const builtInRoles = definition.roles.map((r) => ({
+    code: r.code,
+    ceiling: definitions.length > 0 ? effectiveCeiling(r) : null,
+  }));
+  const builtInCeiling = new Map(builtInRoles.map((r) => [r.code, r.ceiling]));
 
   const existing = new Map(
     current.permissions
@@ -234,6 +288,7 @@ export function planPermissionSync(
 
   const cellInserts: CellRow[] = [];
   const cellResets: CellRow[] = [];
+  const resetKeys = new Set<string>();
   for (const p of definitions) {
     const locked = new Set(p.lockedRoles ?? []);
     for (const role of roles) {
@@ -241,8 +296,12 @@ export function planPermissionSync(
       const cell = cellAt.get(`${role}|${p.key}`);
       if (!cell) {
         cellInserts.push({ role, key: p.key, allowed });
-      } else if (locked.has(role) && cell.allowed !== allowed) {
+      } else if (
+        (builtInCeiling.get(role) === 'locked' || locked.has(role)) &&
+        cell.allowed !== allowed
+      ) {
         cellResets.push({ role, key: p.key, allowed });
+        resetKeys.add(`${role}|${p.key}`);
         changes.push({
           role,
           key: p.key,
@@ -253,12 +312,36 @@ export function planPermissionSync(
     }
   }
 
+  const deleteKeys = new Set(cellDeletes.map((c) => `${c.role}|${c.key}`));
+  const remainingCells = cells.filter(
+    (c) =>
+      !deleteKeys.has(`${c.role}|${c.key}`) &&
+      !resetKeys.has(`${c.role}|${c.key}`),
+  );
+  const ceilingOffs: CellRow[] = cellsAboveCeiling(
+    [...builtInRoles, ...customRoleList],
+    wanted,
+    remainingCells,
+  )
+    .sort((a, b) => a.role.localeCompare(b.role) || a.key.localeCompare(b.key))
+    .map(({ role, key }) => {
+      changes.push({
+        role,
+        key,
+        before: true,
+        after: false,
+        note: CEILING_OFF_NOTE,
+      });
+      return { role, key, allowed: false };
+    });
+
   return {
     system,
     upserts,
     deletes,
     cellInserts,
     cellResets,
+    ceilingOffs,
     cellDeletes,
     changes,
     bump:
@@ -266,6 +349,7 @@ export function planPermissionSync(
         deletes.length +
         cellInserts.length +
         cellResets.length +
+        ceilingOffs.length +
         cellDeletes.length >
       0,
   };
@@ -279,6 +363,8 @@ export function describePermissionPlan(plan: PermissionPlan): string {
     plan.deletes.length && `${plan.deletes.length} keys removed`,
     plan.cellInserts.length && `${plan.cellInserts.length} cells added`,
     plan.cellResets.length && `${plan.cellResets.length} locked cells reset`,
+    plan.ceilingOffs.length &&
+      `${plan.ceilingOffs.length} above ceiling turned off (${plan.ceilingOffs.map((c) => `${c.role} ${c.key}`).join(', ')})`,
     plan.cellDeletes.length && `${plan.cellDeletes.length} cells removed`,
   ].filter(Boolean);
   return `${plan.system} permissions: ${parts.join(', ')}`;
