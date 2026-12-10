@@ -176,6 +176,15 @@ export const vrms: SystemDefinition = {
       defaults: defaults(true, false, false),
     },
     {
+      // VRMS spec 0049, AC-8: Admin and Chief Mechanic on by default (spec 0015's decision)
+      key: 'ticket.hold.approve',
+      label: 'Confirm or reject holds',
+      group: 'Tickets',
+      description:
+        'Confirm or reject a ticket put on hold, and put tickets on hold or resume them yourself. Never a hold you placed.',
+      defaults: defaults(true, true, false),
+    },
+    {
       key: 'ticket.checklist.edit',
       label: 'Edit ticket checklists',
       group: 'Tickets',
