@@ -4,6 +4,8 @@ import { PrismaService } from '../../shared/prisma.service';
 import { AdminAlertsService } from '../admin/admin-alerts.service';
 import { coded } from '../errors';
 import { decodeEventCursor, encodeEventCursor } from '../events/event-cursor';
+import type { RoleCeiling } from '../roles/catalog.types';
+import { cellCeilingStatus } from '../roles/role-ceiling';
 
 // Spec 0013, AC-25 to AC-27: the central permission matrix. Cells live in role_permissions, keys
 // in system_permissions (written by catalog:sync), and permission_matrices.version is the one
@@ -159,40 +161,100 @@ export class MatrixService {
         // Suite spec 0018: an archived role answers UNKNOWN_ROLE
         tx.systemRole.findMany({
           where: { system, deletedAt: null },
-          select: { code: true },
+          select: { code: true, name: true, ceiling: true },
         }),
         tx.systemPermission.findMany({
           where: { system },
-          select: { key: true, lockedRoles: true },
+          select: {
+            key: true,
+            label: true,
+            adminOnly: true,
+            lockedRoles: true,
+            defaultRoles: true,
+          },
         }),
         tx.rolePermission.findMany({
           where: { system },
           select: { role: true, key: true, allowed: true },
         }),
       ]);
-      const roleSet = new Set(roles.map((r) => r.code));
-      const locks = new Map(
-        permissions.map((p) => [p.key, new Set(p.lockedRoles ?? [])]),
+      const roleByCode = new Map(
+        roles.map((r) => [
+          r.code,
+          {
+            code: r.code,
+            name: r.name,
+            ceiling: (r.ceiling ?? null) as RoleCeiling | null,
+          },
+        ]),
+      );
+      const permByKey = new Map(
+        permissions.map((p) => [
+          p.key,
+          {
+            key: p.key,
+            label: p.label,
+            adminOnly: p.adminOnly === true,
+            lockedRoles: p.lockedRoles ?? [],
+            defaultRoles: p.defaultRoles ?? [],
+          },
+        ]),
       );
       const cellAt = new Map(
         cells.map((c) => [`${c.role}|${c.key}`, c.allowed]),
       );
 
+      // Suite spec 0024, AC-4: check every change before saving in fixed order:
+      // UNKNOWN_ROLE, UNKNOWN_PERMISSION, LOCKED_CELL (any direction), ABOVE_ROLE_LEVEL (off->on)
       for (const c of input.changes) {
-        if (!roleSet.has(c.role))
+        if (!roleByCode.has(c.role)) {
           throw bad('UNKNOWN_ROLE', `${system} has no role ${c.role}`);
-        if (!locks.has(c.key))
+        }
+      }
+      for (const c of input.changes) {
+        if (!permByKey.has(c.key)) {
           throw bad(
             'UNKNOWN_PERMISSION',
             `${system} has no permission ${c.key}`,
           );
-        if (locks.get(c.key)?.has(c.role)) {
-          throw coded(
-            HttpStatus.CONFLICT,
-            'LOCKED_CELL',
-            `${c.role} ${c.key} is locked and can't be changed`,
-          );
         }
+      }
+      const lockedCells = input.changes.filter((c) => {
+        const role = roleByCode.get(c.role)!;
+        const perm = permByKey.get(c.key)!;
+        return cellCeilingStatus(role, perm) === 'LOCKED';
+      });
+      if (lockedCells.length > 0) {
+        const first = lockedCells[0];
+        throw coded(
+          HttpStatus.CONFLICT,
+          'LOCKED_CELL',
+          `${first.role} ${first.key} is locked and can't be changed`,
+          {
+            cells: lockedCells.map((c) => ({ role: c.role, key: c.key })),
+          },
+        );
+      }
+      const aboveCells = input.changes.filter((c) => {
+        if (!c.allowed) return false;
+        if (cellAt.get(`${c.role}|${c.key}`) === true) return false;
+        const role = roleByCode.get(c.role)!;
+        const perm = permByKey.get(c.key)!;
+        const status = cellCeilingStatus(role, perm);
+        return status === 'ADMIN_ONLY' || status === 'NOT_IN_ROLE';
+      });
+      if (aboveCells.length > 0) {
+        const first = aboveCells[0];
+        const roleName = roleByCode.get(first.role)!.name;
+        const label = permByKey.get(first.key)!.label;
+        throw coded(
+          HttpStatus.CONFLICT,
+          'ABOVE_ROLE_LEVEL',
+          `${roleName} can't have ${label}.`,
+          {
+            cells: aboveCells.map((c) => ({ role: c.role, key: c.key })),
+          },
+        );
       }
 
       const real = input.changes.filter(

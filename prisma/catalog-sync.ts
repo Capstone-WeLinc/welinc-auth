@@ -7,6 +7,7 @@ import { PrismaClient, SystemType } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
 import { CATALOG } from './catalog';
+import type { RoleCeiling } from '../src/auth/roles/catalog.types';
 import {
   CATALOG_SYNC_LOCK_KEY,
   describePlan,
@@ -57,6 +58,7 @@ async function main(): Promise<CatalogPlan> {
               description: true,
               sortOrder: true,
               isSystemAdmin: true,
+              ceiling: true,
               isBuiltIn: true,
             },
           }),
@@ -78,6 +80,7 @@ async function main(): Promise<CatalogPlan> {
               sortOrder: true,
               lockedRoles: true,
               defaultRoles: true,
+              adminOnly: true,
             },
           }),
           tx.rolePermission.findMany({
@@ -85,10 +88,14 @@ async function main(): Promise<CatalogPlan> {
           }),
         ]);
 
+        const currentRoles = roles.map((r) => ({
+          ...r,
+          ceiling: (r.ceiling ?? null) as RoleCeiling | null,
+        }));
         plan = planCatalogSync(
           CATALOG,
           Object.values(SystemType),
-          { systems, roles },
+          { systems, roles: currentRoles },
           holdings.map((h) => ({
             userId: h.userId,
             email: h.user.email,
@@ -110,10 +117,11 @@ async function main(): Promise<CatalogPlan> {
                 defaultRoles: p.defaultRoles ?? [],
               })),
               cells,
-              // Suite spec 0018 child 0002, AC-30: custom cells stay with the runtime
-              customRoles: roles
+              // Suite spec 0018 child 0002, AC-30 (amended by spec 0024, AC-6): custom cells stay
+              // with the runtime except for ceiling turn offs and dropped keys
+              customRoles: currentRoles
                 .filter((r) => r.system === definition.system && !r.isBuiltIn)
-                .map((r) => r.code),
+                .map((r) => ({ code: r.code, ceiling: r.ceiling })),
             }),
           );
         }
@@ -166,6 +174,7 @@ async function main(): Promise<CatalogPlan> {
                 description: row.description,
                 sortOrder: row.sortOrder,
                 isSystemAdmin: row.isSystemAdmin,
+                ceiling: row.ceiling,
               },
             });
           }
@@ -189,7 +198,7 @@ async function main(): Promise<CatalogPlan> {
               data: p.cellInserts.map((cell) => ({ system: p.system, ...cell })),
             });
           }
-          for (const cell of p.cellResets) {
+          for (const cell of [...p.cellResets, ...p.ceilingOffs]) {
             await tx.rolePermission.update({
               where: { system_role_key: { system: p.system, role: cell.role, key: cell.key } },
               data: { allowed: cell.allowed, updatedById: null },
@@ -198,7 +207,15 @@ async function main(): Promise<CatalogPlan> {
           const resets = p.changes.filter((c) => c.after !== null);
           if (resets.length > 0) {
             await tx.permissionChange.createMany({
-              data: resets.map((c) => ({ system: p.system, ...c, actorName: CATALOG_SYNC_ACTOR })),
+              data: resets.map((c) => ({
+                system: p.system,
+                role: c.role,
+                key: c.key,
+                before: c.before,
+                after: c.after,
+                note: c.note ?? null,
+                actorName: CATALOG_SYNC_ACTOR,
+              })),
             });
           }
           // Every system gets its matrix row, so GET /auth/permissions/:system has a version

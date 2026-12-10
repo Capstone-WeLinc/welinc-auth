@@ -8,8 +8,10 @@ import {
   type EventCursor,
 } from '../events/event-cursor';
 import { MatrixService } from '../permissions/matrix.service';
+import type { RoleCeiling } from './catalog.types';
 import { liveRoleWhere } from './live-roles';
 import { CATALOG_SYNC_ACTOR } from './permission-plan';
+import { cellCeilingStatus, type CellBlockReason } from './role-ceiling';
 
 // Suite spec 0018 (child 0001, AC-17): the Roles page reads. One system's live roles with their
 // people, last change and cells, the permission groups in catalog order, and one role's history
@@ -21,6 +23,10 @@ export type RoleSummary = {
   description: string;
   builtIn: boolean;
   isSystemAdmin: boolean;
+  /** Suite spec 0024, AC-7: role ceiling, or null for systems without permissions. */
+  ceiling: RoleCeiling | null;
+  /** Suite spec 0024, AC-7: count of adminOnly keys currently on for this role. */
+  adminOnlyHeld: number;
   copiedFrom: { code: string; name: string } | null;
   /** user_roles rows of people who aren't deleted: the people the People tab lists. */
   peopleCount: number;
@@ -38,6 +44,8 @@ export type RolePermissionView = {
   description: string;
   lockedRoles: string[];
   defaultRoles: string[];
+  /** Suite spec 0024, AC-7: true when only a locked (admin) role may hold this key. */
+  adminOnly: boolean;
 };
 
 export type RolesPage = {
@@ -52,6 +60,11 @@ export type RolesPage = {
   groups: { name: string; permissions: RolePermissionView[] }[];
   /** Each live role's allowed keys, in catalog order. */
   cells: Record<string, string[]>;
+  /**
+   * Suite spec 0024, AC-7: every cell each live role can't change or turn on, or 'ALL_LOCKED'
+   * when the whole role is locked. The portal reads this instead of duplicating the rule.
+   */
+  blocked: Record<string, 'ALL_LOCKED' | Record<string, CellBlockReason>>;
 };
 
 export type RoleHistoryKind = 'PERMISSION' | RoleEventKind;
@@ -123,6 +136,7 @@ export class RolesAdminService {
             description: true,
             isBuiltIn: true,
             isSystemAdmin: true,
+            ceiling: true,
             copiedFrom: true,
             sortOrder: true,
           },
@@ -136,6 +150,7 @@ export class RolesAdminService {
             description: true,
             lockedRoles: true,
             defaultRoles: true,
+            adminOnly: true,
           },
           orderBy: { sortOrder: 'asc' },
         }),
@@ -206,7 +221,33 @@ export class RolesAdminService {
         description: p.description,
         lockedRoles: p.lockedRoles ?? [],
         defaultRoles: p.defaultRoles ?? [],
+        adminOnly: p.adminOnly === true,
       });
+    }
+
+    const adminOnlyKeys = new Set(
+      permissions.filter((p) => p.adminOnly === true).map((p) => p.key),
+    );
+    const blocked: RolesPage['blocked'] = {};
+    for (const r of live) {
+      const ceiling = (r.ceiling ?? null) as RoleCeiling | null;
+      if (ceiling === 'locked') {
+        blocked[r.code] = 'ALL_LOCKED';
+        continue;
+      }
+      const roleBlocked: Record<string, CellBlockReason> = {};
+      for (const p of permissions) {
+        const status = cellCeilingStatus(
+          { code: r.code, ceiling },
+          {
+            adminOnly: p.adminOnly === true,
+            lockedRoles: p.lockedRoles ?? [],
+            defaultRoles: p.defaultRoles ?? [],
+          },
+        );
+        if (status !== 'free') roleBlocked[p.key] = status;
+      }
+      blocked[r.code] = roleBlocked;
     }
 
     return {
@@ -220,6 +261,10 @@ export class RolesAdminService {
         description: r.description,
         builtIn: r.isBuiltIn,
         isSystemAdmin: r.isSystemAdmin,
+        ceiling: (r.ceiling ?? null) as RoleCeiling | null,
+        adminOnlyHeld: (cellMap[r.code] ?? []).filter((k) =>
+          adminOnlyKeys.has(k),
+        ).length,
         copiedFrom: r.copiedFrom
           ? {
               code: r.copiedFrom,
@@ -232,6 +277,7 @@ export class RolesAdminService {
       })),
       groups,
       cells: cellMap,
+      blocked,
     };
   }
 

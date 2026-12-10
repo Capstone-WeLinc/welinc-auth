@@ -1,9 +1,11 @@
 import type { SystemType } from '@prisma/client';
 import {
   ROLE_CODE_RE,
+  type RoleCeiling,
   type RoleDefinition,
   type SystemDefinition,
 } from './catalog.types';
+import { effectiveCeiling } from './role-ceiling';
 
 // Spec 0004, AC-2 to AC-4: what `catalog:sync` would change, and every reason it refuses.
 // Pure: the runner (prisma/catalog-sync.ts) reads the database, calls planCatalogSync, and
@@ -33,6 +35,8 @@ export type CurrentRole = {
   description: string;
   sortOrder: number;
   isSystemAdmin: boolean;
+  /** Suite spec 0024, AC-2: null on systems without permissions. */
+  ceiling: RoleCeiling | null;
   /** Suite spec 0018: false for a custom role, which the sync never plans (child 0002, AC-30). */
   isBuiltIn: boolean;
 };
@@ -91,12 +95,14 @@ export function describePlan(plan: SystemPlan): string {
 }
 
 function rowsOf(definition: SystemDefinition): RoleRow[] {
+  const hasPermissions = (definition.permissions?.length ?? 0) > 0;
   return definition.roles.map((role: RoleDefinition, index) => ({
     code: role.code,
     name: role.name,
     description: role.description,
     sortOrder: index,
     isSystemAdmin: role.isSystemAdmin === true,
+    ceiling: hasPermissions ? effectiveCeiling(role) : null,
   }));
 }
 
@@ -105,7 +111,8 @@ function sameRow(a: RoleRow, b: RoleRow): boolean {
     a.name === b.name &&
     a.description === b.description &&
     a.sortOrder === b.sortOrder &&
-    a.isSystemAdmin === b.isSystemAdmin
+    a.isSystemAdmin === b.isSystemAdmin &&
+    a.ceiling === b.ceiling
   );
 }
 

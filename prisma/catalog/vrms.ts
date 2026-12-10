@@ -18,16 +18,19 @@ export const vrms: SystemDefinition = {
       name: 'Admin',
       description: 'Manages VRMS users, settings and every ticket',
       isSystemAdmin: true,
+      ceiling: 'locked',
     },
     {
       code: 'CHIEF_MECHANIC',
       name: 'Chief Mechanic',
       description: 'Assigns work and verifies finished repairs',
+      ceiling: 'level',
     },
     {
       code: 'MECHANIC',
       name: 'Mechanic',
       description: 'Works the repair tickets assigned to them',
+      ceiling: 'defaults',
     },
   ],
   // Spec 0013, AC-25: moved from backend-vrms's catalog.ts, minus users.manage and
@@ -236,6 +239,7 @@ export const vrms: SystemDefinition = {
       group: 'Records',
       description: 'Read the audit timeline of every ticket.',
       defaults: defaults(true, false, false),
+      adminOnly: true,
     },
     {
       key: 'analytics.view',
@@ -337,6 +341,7 @@ export const vrms: SystemDefinition = {
       defaults: defaults(true, false, false),
       // Admin always keeps it, so no matrix edit hides the team from every admin
       lockedRoles: ['ADMIN'],
+      adminOnly: true,
     },
     {
       // VRMS spec 0046, AC-1: without it, a holder of ticket.view_all works only in the garages
@@ -348,6 +353,7 @@ export const vrms: SystemDefinition = {
         'See and handle repairs in every garage, not only the ones you were given.',
       defaults: defaults(true, false, false),
       lockedRoles: ['ADMIN'],
+      adminOnly: true,
     },
     {
       // VRMS spec 0046, AC-7 and AC-9
@@ -358,6 +364,7 @@ export const vrms: SystemDefinition = {
         'Choose the garages each person handles, and each mechanic’s home garage.',
       defaults: defaults(true, false, false),
       lockedRoles: ['ADMIN'],
+      adminOnly: true,
     },
     {
       key: 'settings.manage',
@@ -368,6 +375,7 @@ export const vrms: SystemDefinition = {
       defaults: defaults(true, false, false),
       // Admin always keeps it, so no matrix edit locks everyone out of Settings
       lockedRoles: ['ADMIN'],
+      adminOnly: true,
     },
     {
       key: 'lookups.manage',

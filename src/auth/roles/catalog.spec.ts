@@ -11,7 +11,8 @@ import {
   type CurrentSystem,
   type Holding,
 } from './catalog-plan';
-import type { SystemDefinition } from './catalog.types';
+import type { RoleCeiling, SystemDefinition } from './catalog.types';
+import { effectiveCeiling } from './role-ceiling';
 import {
   SYSTEMS_CACHE_CONTROL,
   SystemsController,
@@ -43,17 +44,19 @@ function synced(definitions: SystemDefinition[] = CATALOG): {
       description: d.description,
       maxRolesPerUser: d.maxRolesPerUser,
     })),
-    roles: definitions.flatMap((d) =>
-      d.roles.map((r, i) => ({
+    roles: definitions.flatMap((d) => {
+      const hasPermissions = (d.permissions?.length ?? 0) > 0;
+      return d.roles.map((r, i) => ({
         system: d.system,
         code: r.code,
         name: r.name,
         description: r.description,
         sortOrder: i,
         isSystemAdmin: r.isSystemAdmin === true,
+        ceiling: hasPermissions ? effectiveCeiling(r) : null,
         isBuiltIn: true,
-      })),
-    ),
+      }));
+    }),
   };
 }
 
@@ -120,6 +123,11 @@ describe('catalog files', () => {
       description: '',
       maxRolesPerUser: m[3] === 'NULL' ? null : Number(m[3]),
     }));
+    const vrmsCeilings: Record<string, RoleCeiling> = {
+      ADMIN: 'locked',
+      CHIEF_MECHANIC: 'level',
+      MECHANIC: 'defaults',
+    };
     const roles = [
       ...sql.matchAll(
         /\('(\w+)', '(\w+)', '([^']+)', '([^']+)', (\d+), (true|false), CURRENT_TIMESTAMP\)/g,
@@ -131,6 +139,7 @@ describe('catalog files', () => {
       description: m[4],
       sortOrder: Number(m[5]),
       isSystemAdmin: m[6] === 'true',
+      ceiling: m[1] === 'VRMS' ? (vrmsCeilings[m[2]] ?? 'level') : null,
       isBuiltIn: true,
     }));
 
@@ -147,6 +156,32 @@ describe('catalog files', () => {
       expect({ ...p.systemRow, description: '' }).toEqual(before);
     }
     expect(roles).toHaveLength(12);
+  });
+
+  // covers: suite spec 0024 AC-1, AC-2, AC-11
+  it('sets VRMS ceilings and the five adminOnly keys, leaving VMMS and BMS without ceilings', () => {
+    const vrms = CATALOG.find((d) => d.system === SystemType.VRMS)!;
+    expect(vrms.roles.map((r) => [r.code, r.ceiling])).toEqual([
+      ['ADMIN', 'locked'],
+      ['CHIEF_MECHANIC', 'level'],
+      ['MECHANIC', 'defaults'],
+    ]);
+    const adminOnly = (vrms.permissions ?? [])
+      .filter((p) => p.adminOnly)
+      .map((p) => p.key)
+      .sort();
+    expect(adminOnly).toEqual([
+      'audit.view',
+      'garages.all',
+      'settings.manage',
+      'team.garages.manage',
+      'team.manage',
+    ]);
+    for (const sys of [SystemType.VMMS, SystemType.BMS]) {
+      const def = CATALOG.find((d) => d.system === sys)!;
+      expect(def.permissions).toBeUndefined();
+      for (const r of def.roles) expect(r.ceiling).toBeUndefined();
+    }
   });
 });
 
@@ -207,6 +242,27 @@ describe('planCatalogSync', () => {
     ]);
     expect(describePlan(vrms)).toBe(
       'VRMS: 4 roles, added SERVICE_ADVISOR; updated CHIEF_MECHANIC, MECHANIC',
+    );
+  });
+
+  it('updates a role when only its ceiling changes, and keeps null on systems without permissions', () => {
+    const files = edit(SystemType.VRMS, (d) => ({
+      ...d,
+      roles: d.roles.map((r) =>
+        r.code === 'MECHANIC' ? { ...r, ceiling: 'level' } : r,
+      ),
+    }));
+    const plan = planCatalogSync(files, ALL, synced(), []);
+    expect(plan.errors).toEqual([]);
+    expect(plan.systems[0].updates).toEqual([
+      expect.objectContaining({ code: 'MECHANIC', ceiling: 'level' }),
+    ]);
+    const empty = planCatalogSync(CATALOG, ALL, { systems: [], roles: [] }, []);
+    expect(empty.systems[1].inserts.every((r) => r.ceiling === null)).toBe(
+      true,
+    );
+    expect(empty.systems[2].inserts.every((r) => r.ceiling === null)).toBe(
+      true,
     );
   });
 
@@ -515,6 +571,7 @@ describe('custom roles in the sync and the catalog reads (suite spec 0018 child 
     description: 'Made in the portal',
     sortOrder: 0,
     isSystemAdmin: false,
+    ceiling: 'level',
     isBuiltIn: false,
   });
 
