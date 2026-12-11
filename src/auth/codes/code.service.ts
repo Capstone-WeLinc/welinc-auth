@@ -30,6 +30,26 @@ export function newOtp(): string {
   return crypto.randomInt(100_000, 1_000_000).toString();
 }
 
+/** No 0, O, 1, I or L, so a temporary password read from an email is typed right. */
+const TEMP_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+/**
+ * A temporary password: 12 characters from a secure random source, shown as `K7PM-RX4Q-9TDA`.
+ * The stored hash is of the normalized form (`normalizeCode`), so dashes and case don't matter.
+ */
+export function newTemporaryPassword(): string {
+  let raw = '';
+  for (let i = 0; i < 12; i++) {
+    raw += TEMP_ALPHABET[crypto.randomInt(0, TEMP_ALPHABET.length)];
+  }
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
+}
+
+/** What a typed code or temporary password is checked as: no spaces or dashes, upper case. */
+export function normalizeCode(code: string): string {
+  return code.replace(/[\s-]/g, '').toUpperCase();
+}
+
 export type IssueInput = {
   userId: string;
   purpose: VerificationPurpose;
@@ -117,9 +137,12 @@ export class CodeService {
    * `MailFailedError`.
    */
   async issue(input: IssueInput): Promise<IssueResult> {
-    const code = newOtp();
+    const code =
+      input.purpose === VerificationPurpose.PASSWORD_SETUP
+        ? newTemporaryPassword()
+        : newOtp();
     // Slow work outside the lock
-    const codeHash = await argon2.hash(code);
+    const codeHash = await argon2.hash(normalizeCode(code));
     const family = familyOf(input.purpose);
 
     const step = await this.prisma.$transaction(async (tx) => {
@@ -305,7 +328,7 @@ export class CodeService {
       }
       await input.precheck?.(tx, row);
 
-      if (!(await argon2.verify(row.codeHash, input.code))) {
+      if (!(await argon2.verify(row.codeHash, normalizeCode(input.code)))) {
         const attempts = row.attempts + 1;
         const retire = attempts >= MAX_ATTEMPTS;
         await tx.verificationCode.update({

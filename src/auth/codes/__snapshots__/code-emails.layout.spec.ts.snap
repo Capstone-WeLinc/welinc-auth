@@ -150,7 +150,7 @@ exports[`the setup code email matches its HTML and text snapshots: html 1`] = `
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Set up your account</title>
+<title>Your temporary password</title>
 </head>
 <body style="margin:0;padding:0;background:#e9ecf3">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e9ecf3">
@@ -163,12 +163,12 @@ exports[`the setup code email matches its HTML and text snapshots: html 1`] = `
 </tr></table>
 </td></tr>
 <tr><td style="padding:36px 36px 28px;font-family:Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;color:#0f172a">
-<h1 style="margin:0;font-size:24px;font-weight:800;color:#0f172a">Set up your account</h1>
+<h1 style="margin:0;font-size:24px;font-weight:800;color:#0f172a">Your temporary password</h1>
 <p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:#334155">Hello, <strong>Carla Santos</strong>!</p>
-<p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:#334155">Welcome to WeLinc Logistics! An administrator created your account. Use this code to set your password.</p>
+<p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:#334155">An administrator gave you a WeLinc Logistics account, or asked for a new temporary password for you. Use this temporary password to sign in once.</p>
 <p style="margin:26px 0"><span style="display:inline-block;padding:12px 18px;border-radius:10px;background:#f3f5f9;border:1px solid #dfe3ee;font-family:'IBM Plex Mono', Menlo, Consolas, 'Courier New', monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:#0f1445">482913</span></p>
-<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#475569">Go to portal.welinc.test, choose Forgot password, enter your email, then type this code. If you already have the reset page open, type it there.</p>
-<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#475569">This code expires in 1 hour. If you didn&#39;t ask for it, you can ignore this email.</p>
+<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#475569">Go to portal.welinc.test and sign in with your email and this temporary password. You will then choose your own password.</p>
+<p style="margin:0 0 10px;font-size:14px;line-height:1.6;color:#475569">It works once and expires in 24 hours. If it expires, ask your administrator to send a new one.</p>
 </td></tr>
 <tr><td style="padding:18px 36px;border-top:1px solid #eef1f6;font-family:Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:12.5px;line-height:1.6;color:#64748b">WeLinc Logistics · Since 2018<br>You got this email because of a request on your WeLinc work account.</td></tr>
 </table>
@@ -181,13 +181,13 @@ exports[`the setup code email matches its HTML and text snapshots: html 1`] = `
 exports[`the setup code email matches its HTML and text snapshots: text 1`] = `
 "Hello, Carla Santos!
 
-Welcome to WeLinc Logistics! An administrator created your account. Use this code to set your password.
+An administrator gave you a WeLinc Logistics account, or asked for a new temporary password for you. Use this temporary password to sign in once.
 
-Setup code: 482913
+Temporary password: 482913
 
-Go to portal.welinc.test, choose Forgot password, enter your email, then type this code. If you already have the reset page open, type it there.
+Go to portal.welinc.test and sign in with your email and this temporary password. You will then choose your own password.
 
-This code expires in 1 hour. If you didn't ask for it, you can ignore this email.
+It works once and expires in 24 hours. If it expires, ask your administrator to send a new one.
 
 --
 WeLinc Logistics · Since 2018

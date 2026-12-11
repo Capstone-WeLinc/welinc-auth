@@ -7244,6 +7244,122 @@
         ]
       }
     },
+    "/auth/login/set-password": {
+      "post": {
+        "description": "Called by a web app with its cookie. A request sent from this docs page is refused by the Origin check (403 `CSRF_REJECTED`), so try it from the portal instead.",
+        "operationId": "SsoController_setFirstPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFirstPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LauncherAnswerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`CODE_EXPIRED`, `WEAK_PASSWORD`, `WRONG_CODE` or no `code`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "CODE_EXPIRED",
+                            "WEAK_PASSWORD",
+                            "WRONG_CODE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ACCOUNT_INACTIVE`, `ACCOUNT_LOCKED`, `CSRF_REJECTED` or `NO_SYSTEM_ACCESS`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "ACCOUNT_INACTIVE",
+                            "ACCOUNT_LOCKED",
+                            "CSRF_REJECTED",
+                            "NO_SYSTEM_ACCESS"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "RATE_LIMITED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "The first sign in with a temporary password: uses it up, saves the new password, then signs\nin exactly as `/auth/login` does (the email counts as confirmed). Same limit as login.",
+        "tags": [
+          "Web Login"
+        ]
+      }
+    },
     "/auth/login/verify-email": {
       "post": {
         "description": "Called by a web app with its cookie. A request sent from this docs page is refused by the Origin check (403 `CSRF_REJECTED`), so try it from the portal instead.",
@@ -8063,6 +8179,119 @@
             }
           }
         },
+        "tags": [
+          "Mobile Login"
+        ]
+      }
+    },
+    "/auth/mobile/login/set-password": {
+      "post": {
+        "operationId": "MobileController_setFirstPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileSetFirstPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileTokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`CODE_EXPIRED`, `INVALID_CLIENT`, `WEAK_PASSWORD`, `WRONG_CODE` or no `code`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "CODE_EXPIRED",
+                            "INVALID_CLIENT",
+                            "WEAK_PASSWORD",
+                            "WRONG_CODE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ACCOUNT_INACTIVE`, `ACCOUNT_LOCKED`, `APP_NOT_ALLOWED` or `NO_SYSTEM_ACCESS`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "ACCOUNT_INACTIVE",
+                            "ACCOUNT_LOCKED",
+                            "APP_NOT_ALLOWED",
+                            "NO_SYSTEM_ACCESS"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OAuth `rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OAuthError"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "rate_limited"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "The first sign in with a temporary password on the phone: uses it up, saves the new\npassword, then answers the normal mobile login body. Same limit as the mobile login.",
         "tags": [
           "Mobile Login"
         ]
@@ -13029,6 +13258,38 @@
           "deviceName"
         ]
       },
+      "MobileSetFirstPasswordDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "temporaryPassword": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "newPassword": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "clientId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "deviceName": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "email",
+          "temporaryPassword",
+          "newPassword",
+          "clientId",
+          "deviceName"
+        ]
+      },
       "MobileTokenResponse": {
         "type": "object",
         "properties": {
@@ -13416,6 +13677,28 @@
           "id",
           "name",
           "email"
+        ]
+      },
+      "SetFirstPasswordDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "temporaryPassword": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "newPassword": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "email",
+          "temporaryPassword",
+          "newPassword"
         ]
       },
       "SetUserStatusDto": {

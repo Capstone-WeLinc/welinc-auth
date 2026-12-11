@@ -1045,19 +1045,18 @@ describe('AuthService password emails and reset', () => {
       );
     });
 
-    it('sends a setup code, with setup wording, while setup is pending', async () => {
+    it('sends a reset code, never a temporary password, while setup is pending', async () => {
       const { service, db, codes, sendMail } = build();
       db.user.findUnique.mockResolvedValue(target({ passwordSet: false }));
 
       await service.forgotPassword('pedro@welinc.com');
 
       expect(codes.issue.mock.calls[0][0]).toMatchObject({
-        purpose: VerificationPurpose.PASSWORD_SETUP,
+        purpose: VerificationPurpose.PASSWORD_RESET,
       });
       expect(sendMail.mock.calls[0][0].subject).toContain(
-        'Set up your account',
+        'Reset your password',
       );
-      expect(sendMail.mock.calls[0][0].text).toContain('1 hour');
     });
 
     // Spec 0011, AC-5: CODE_SENT (once RESET_SENT) is written by the code service, after the

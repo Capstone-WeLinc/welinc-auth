@@ -161,13 +161,17 @@ describe('emails hold no link (suite spec 0009, AC-34)', () => {
     },
   );
 
-  it('setup and reset name the portal host and Forgot password in both parts', () => {
-    for (const mail of BUILDERS.passwordCodeEmail()) {
-      for (const part of [mail.text, mail.html]) {
-        expect(part).toContain(
-          `Go to ${HOST}, choose Forgot password, enter your email, then type this code.`,
-        );
-      }
+  it('setup names the portal host and sign in, reset names Forgot password, in both parts', () => {
+    const [setup, reset] = BUILDERS.passwordCodeEmail();
+    for (const part of [setup.text, setup.html]) {
+      expect(part).toContain(
+        `Go to ${HOST} and sign in with your email and this temporary password.`,
+      );
+    }
+    for (const part of [reset.text, reset.html]) {
+      expect(part).toContain(
+        `Go to ${HOST}, choose Forgot password, enter your email, then type this code.`,
+      );
     }
   });
 
