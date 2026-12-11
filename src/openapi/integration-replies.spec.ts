@@ -135,7 +135,6 @@ const DIRECTORY_USER = {
   deleted: false,
   erased: false,
   roles: ['ADMIN'],
-  temporaryRoles: [],
   updatedAt: ISO,
 };
 

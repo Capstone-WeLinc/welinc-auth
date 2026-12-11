@@ -102,6 +102,6 @@ npx prisma migrate dev   # creates the migration folder; ask before running
 
 ## Context files
 
-- [src/auth/admin/AGENTS.md](src/auth/admin/AGENTS.md): the cookie based `/auth/admin/*` API (suite spec 0013): admin code step up, suite admins, temporary access, recovery, alerts and the report
+- [src/auth/admin/AGENTS.md](src/auth/admin/AGENTS.md): the cookie based `/auth/admin/*` API (suite spec 0013): admin code step up, suite admins, recovery, alerts and the report
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._

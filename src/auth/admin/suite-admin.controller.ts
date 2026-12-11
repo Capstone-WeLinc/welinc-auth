@@ -1,30 +1,19 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
-  Query,
   Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { SystemType } from '@prisma/client';
-import {
-  Allow,
-  IsEnum,
-  IsString,
-  IsUUID,
-  Matches,
-  MaxLength,
-} from 'class-validator';
+import { Allow, IsString, IsUUID, MaxLength } from 'class-validator';
 import type { Response } from 'express';
 import { requestMeta } from '../events/request-meta';
-import { ROLE_CODE_RE } from '../roles/catalog.types';
 import { PortalCsrfGuard } from '../sessions/csrf';
 import { notSuiteAdmin } from './admin-errors';
 import { AdminReportService } from './admin-report.service';
@@ -35,7 +24,6 @@ import {
   type PortalAdmin,
 } from './admin-session.guard';
 import { SuiteAdminsService } from './suite-admins.service';
-import { TemporaryGrantsService } from './temporary-grants.service';
 
 import { ApiTags } from '@nestjs/swagger';
 import {
@@ -74,39 +62,6 @@ export class RemoveSuiteAdminDto {
   reauthToken?: string;
 }
 
-export class StartGrantDto {
-  @IsEnum(SystemType)
-  system!: SystemType;
-
-  @IsString()
-  @Matches(ROLE_CODE_RE)
-  role!: string;
-
-  @Allow()
-  hours?: unknown;
-
-  @IsString()
-  @MaxLength(2000)
-  reason!: string;
-
-  @Allow()
-  reauthToken?: string;
-}
-
-export class GrantListQueryDto {
-  @Allow()
-  state?: unknown;
-
-  @Allow()
-  system?: unknown;
-
-  @Allow()
-  cursor?: unknown;
-
-  @Allow()
-  limit?: unknown;
-}
-
 function suiteOnly(req: AdminRequest): PortalAdmin {
   const caller = portalAdmin(req);
   if (!caller.standing.suiteAdmin) throw notSuiteAdmin();
@@ -125,7 +80,6 @@ const token = (value: unknown) =>
 export class SuiteAdminController {
   constructor(
     private readonly suiteAdmins: SuiteAdminsService,
-    private readonly grants: TemporaryGrantsService,
     private readonly reports: AdminReportService,
   ) {}
 
@@ -186,74 +140,6 @@ export class SuiteAdminController {
       { id: caller.userId, sid: caller.sid, meta: requestMeta(req) },
       userId,
       { reason: dto.reason, reauthToken: token(dto.reauthToken) },
-    );
-  }
-
-  @ApiErrorMap(VALIDATION, ADMIN_SESSION, {
-    400: ['INVALID_CURSOR', 'VALIDATION_FAILED'],
-    403: ['NOT_ADMIN_OF_SYSTEM'],
-  })
-  @Get('temporary-grants')
-  listGrants(
-    @Query() query: GrantListQueryDto,
-    @Req() req: AdminRequest,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    res.setHeader('Cache-Control', 'no-store');
-    const caller = portalAdmin(req);
-    return this.grants.list(
-      { id: caller.userId, sid: caller.sid, standing: caller.standing },
-      query,
-    );
-  }
-
-  @ApiCookieRoute()
-  @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, {
-    400: ['UNKNOWN_ROLE', 'VALIDATION_FAILED'],
-    403: ['NOT_SUITE_ADMIN', 'REAUTH_REQUIRED'],
-    409: ['GRANT_ACTIVE'],
-  })
-  @Post('temporary-grants')
-  @UseGuards(PortalCsrfGuard)
-  startGrant(@Body() dto: StartGrantDto, @Req() req: AdminRequest) {
-    const caller = portalAdmin(req);
-    return this.grants.grant(
-      {
-        id: caller.userId,
-        sid: caller.sid,
-        standing: caller.standing,
-        meta: requestMeta(req),
-      },
-      {
-        system: dto.system,
-        role: dto.role,
-        hours: dto.hours,
-        reason: dto.reason,
-        reauthToken: token(dto.reauthToken),
-      },
-    );
-  }
-
-  @ApiCookieRoute()
-  @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, {
-    403: ['NOT_ADMIN_OF_SYSTEM'],
-  })
-  @Delete('temporary-grants/:id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @UseGuards(PortalCsrfGuard)
-  async endGrant(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: AdminRequest,
-  ): Promise<void> {
-    const caller = portalAdmin(req);
-    await this.grants.endEarly(
-      {
-        id: caller.userId,
-        sid: caller.sid,
-        standing: caller.standing,
-        meta: requestMeta(req),
-      },
-      id,
     );
   }
 

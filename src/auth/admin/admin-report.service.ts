@@ -12,7 +12,6 @@ import { PrismaService } from '../../shared/prisma.service';
 import { lockRunning } from '../lockout';
 import { DeletionService } from '../deletion/deletion.service';
 import { CatalogService } from '../roles/catalog.service';
-import { liveGrantWhere } from './temporary-grants.service';
 import {
   SuiteAdminsService,
   type SuiteAdminView,
@@ -30,15 +29,6 @@ export type ReportSystem = {
   name: string;
   adminRole: { code: string; name: string } | null;
   admins: (Person & { since: string; grantedBy: Named })[];
-  temporaryGrants: {
-    id: string;
-    holder: Person;
-    role: string;
-    roleName: string;
-    reason: string;
-    startedAt: string;
-    expiresAt: string;
-  }[];
 };
 
 type AttentionList<T> = { count: number; first: T[] };
@@ -157,20 +147,6 @@ export class AdminReportService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const grantedBy = await this.grantersOf(holders);
-    const grants = await this.prisma.temporaryGrant.findMany({
-      where: liveGrantWhere(),
-      select: {
-        id: true,
-        system: true,
-        role: true,
-        reason: true,
-        startedAt: true,
-        expiresAt: true,
-        user: { select: PERSON },
-        systemRole: { select: { name: true } },
-      },
-      orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
-    });
 
     return catalog.map((system) => {
       const role = adminRoleOf.get(system.code);
@@ -184,17 +160,6 @@ export class AdminReportService {
             ...h.user,
             since: h.createdAt.toISOString(),
             grantedBy: grantedBy.get(`${h.user.id}:${h.system}`) ?? null,
-          })),
-        temporaryGrants: grants
-          .filter((g) => g.system === system.code)
-          .map((g) => ({
-            id: g.id,
-            holder: g.user,
-            role: g.role,
-            roleName: g.systemRole.name,
-            reason: g.reason,
-            startedAt: g.startedAt.toISOString(),
-            expiresAt: g.expiresAt.toISOString(),
           })),
       };
     });

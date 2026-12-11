@@ -96,7 +96,7 @@ export const vrms: SystemDefinition = {
       label: 'Encode costs',
       group: 'Tickets',
       description: 'Enter or change the costs of a ticket.',
-      defaults: defaults(true, false, false),
+      defaults: defaults(true, true, false),
     },
     {
       key: 'ticket.assign',
