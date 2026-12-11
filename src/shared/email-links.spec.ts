@@ -115,6 +115,16 @@ const BUILDERS: Record<string, () => Email[]> = {
   requestRejectedEmail: () => [
     deletionEmails.requestRejectedEmail({ name: EVIL, note: EVIL }),
   ],
+  selfDeletedEmail: () => [
+    deletionEmails.selfDeletedEmail({ name: EVIL, eraseAfter: AT }),
+  ],
+  selfDeletedForAdminsEmail: () => [
+    deletionEmails.selfDeletedForAdminsEmail({
+      adminName: EVIL,
+      personName: EVIL,
+      personEmail: EVIL,
+    }),
+  ],
   accountClosedEmail: () => [
     deletionEmails.accountClosedEmail({ name: EVIL, eraseAfter: AT }),
   ],

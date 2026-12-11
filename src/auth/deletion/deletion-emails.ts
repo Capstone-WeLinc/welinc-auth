@@ -91,6 +91,40 @@ export function requestRejectedEmail(input: {
   };
 }
 
+/** To the person: they deleted their own account; there is no undo. */
+export function selfDeletedEmail(input: {
+  name: string;
+  eraseAfter: Date;
+}): Email {
+  const lines = [
+    'You deleted your WeLinc account. You can no longer sign in, and you were signed out everywhere.',
+    `Your personal data will be erased on ${manilaDate(input.eraseAfter)}.`,
+    "If you didn't do this, contact an admin of your systems right away.",
+  ];
+  return {
+    subject: `${BRAND} - Your account was deleted`,
+    text: paragraphs(input.name, lines),
+    html: paragraphsHtml(input.name, lines.map(escapeHtml)),
+  };
+}
+
+/** To the admins of the person's systems: they deleted their own account. */
+export function selfDeletedForAdminsEmail(input: {
+  adminName: string;
+  personName: string;
+  personEmail: string;
+}): Email {
+  const lines = [
+    `${input.personName} (${input.personEmail}) deleted their account. They were signed out everywhere and taken off their open work.`,
+    'Nothing is needed from you. Open work left without a person shows in each system as needing someone.',
+  ];
+  return {
+    subject: `${BRAND} - ${input.personName} deleted their account`,
+    text: paragraphs(input.adminName, lines),
+    html: paragraphsHtml(input.adminName, lines.map(escapeHtml)),
+  };
+}
+
 /** To the person: the account is closed, and when the data goes. */
 export function accountClosedEmail(input: {
   name: string;

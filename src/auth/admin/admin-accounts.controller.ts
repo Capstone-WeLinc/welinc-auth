@@ -48,13 +48,11 @@ import {
 } from './admin-session.guard';
 import {
   AdminCreateUserDto,
-  AdminDeletionListQueryDto,
   AdminEmailCheckQueryDto,
   AdminListUsersQueryDto,
   AdminLookupQueryDto,
   AdminOptionalSystemDto,
   AdminPeopleFilterQueryDto,
-  AdminRejectDto,
   AdminSetStatusDto,
   AdminSystemDto,
   AdminSystemReauthDto,
@@ -545,54 +543,5 @@ export class AdminAccountsController {
       feed: true,
     });
     return this.events.feed(scope.system, filters);
-  }
-
-  @ApiErrorMap(VALIDATION, ADMIN_SESSION, {
-    400: ['INVALID_CURSOR', 'VALIDATION_FAILED'],
-    403: ['NOT_ADMIN_OF_SYSTEM'],
-  })
-  @Get('deletion-requests')
-  deletionRequests(
-    @Query() query: AdminDeletionListQueryDto,
-    @Req() req: AdminRequest,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    res.setHeader('Cache-Control', 'no-store');
-    const { system, ...rest } = query;
-    return this.deletion.list(accountScope(req, system).system, rest);
-  }
-
-  @ApiCookieRoute()
-  @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, {
-    400: ['VALIDATION_FAILED'],
-    403: ['NOT_ADMIN_OF_SYSTEM', 'SELF_DECISION'],
-    409: ['LAST_ADMIN', 'NOT_PENDING'],
-  })
-  @Post('deletion-requests/:id/approve')
-  @HttpCode(HttpStatus.OK)
-  @UseGuards(PortalCsrfGuard)
-  approve(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: AdminOptionalSystemDto,
-    @Req() req: AdminRequest,
-  ) {
-    return this.deletion.approve(id, accountScope(req, dto.system));
-  }
-
-  @ApiCookieRoute()
-  @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, {
-    400: ['VALIDATION_FAILED'],
-    403: ['NOT_ADMIN_OF_SYSTEM', 'SELF_DECISION'],
-    409: ['NOT_PENDING'],
-  })
-  @Post('deletion-requests/:id/reject')
-  @HttpCode(HttpStatus.OK)
-  @UseGuards(PortalCsrfGuard)
-  reject(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: AdminRejectDto,
-    @Req() req: AdminRequest,
-  ) {
-    return this.deletion.reject(id, dto.note, accountScope(req, dto.system));
   }
 }

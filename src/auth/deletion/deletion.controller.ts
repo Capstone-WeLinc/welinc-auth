@@ -5,10 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Param,
-  ParseUUIDPipe,
   Post,
-  Query,
   Req,
   Res,
   UseGuards,
@@ -17,17 +14,14 @@ import {
   InjectThrottlerStorage,
   type ThrottlerStorage,
 } from '@nestjs/throttler';
-import type { SystemType } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { coded } from '../errors';
 import { requestMeta } from '../events/request-meta';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
-import { SystemAdmin } from '../decorators/system-admin.decorator';
 import { DeletionService, type SelfCaller } from './deletion.service';
 import {
-  DeletionListQueryDto,
+  DeleteAccountDto,
   DeletionRequestDto,
-  RejectDeletionDto,
   VerifyPasswordDto,
 } from './deletion.dto';
 
@@ -38,9 +32,7 @@ import {
   ApiUserToken,
 } from '../../openapi/decorators';
 import {
-  NOT_FOUND,
   PASSWORD_CHECK,
-  SYSTEM_ADMIN,
   USER_TOKEN,
   VALIDATION,
 } from '../../openapi/guard-errors';
@@ -76,20 +68,9 @@ export async function countPasswordCheck(
 type SelfRequest = Pick<Request, 'ip' | 'headers'> & {
   user: { sub: string; sid: string };
 };
-type AdminRequest = Pick<Request, 'ip' | 'headers'> & {
-  user: { sub: string; email: string; system: SystemType; sid: string };
-};
 
 const self = (req: SelfRequest): SelfCaller => ({
   sub: req.user.sub,
-  sid: req.user.sid,
-  meta: requestMeta(req),
-});
-
-const admin = (req: AdminRequest) => ({
-  id: req.user.sub,
-  email: req.user.email,
-  system: req.user.system,
   sid: req.user.sid,
   meta: requestMeta(req),
 });
@@ -125,11 +106,33 @@ export class DeletionController {
     return this.deletion.verifyPassword(self(req), dto.password, dto.purpose);
   }
 
+  /**
+   * The person deletes their own account at once, with their password (web and phone). Every
+   * session ends, so the app clears its tokens and shows that the account is deleted.
+   */
+  @UseGuards(JwtAuthGuard)
+  @ApiErrorMap(VALIDATION, USER_TOKEN, PASSWORD_CHECK, {
+    400: ['VALIDATION_FAILED'],
+    409: ['IS_SUITE_ADMIN', 'LAST_ADMIN'],
+    429: ['RATE_LIMITED'],
+  })
+  @Post('profile/delete-account')
+  @HttpCode(HttpStatus.OK)
+  async deleteAccount(
+    @Req() req: SelfRequest,
+    @Body() dto: DeleteAccountDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ deletedAt: string }> {
+    await countPasswordCheck(this.storage, req.user.sub, res);
+    return this.deletion.deleteOwnAccount(self(req), dto.password);
+  }
+
+  /** Deprecated: kept for older app builds; it now deletes at once, like `delete-account`. */
   @UseGuards(JwtAuthGuard)
   @ApiErrorMap(VALIDATION, USER_TOKEN, {
     400: ['VALIDATION_FAILED'],
     403: ['REAUTH_REQUIRED'],
-    409: ['DELETION_PENDING', 'IS_SUITE_ADMIN', 'LAST_ADMIN'],
+    409: ['IS_SUITE_ADMIN', 'LAST_ADMIN'],
   })
   @Post('profile/deletion-request')
   @HttpCode(HttpStatus.CREATED)
@@ -150,41 +153,5 @@ export class DeletionController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async cancel(@Req() req: SelfRequest): Promise<void> {
     await this.deletion.cancel(self(req));
-  }
-
-  @SystemAdmin()
-  @ApiErrorMap(VALIDATION, SYSTEM_ADMIN, {
-    400: ['INVALID_CURSOR', 'VALIDATION_FAILED'],
-  })
-  @Get('deletion-requests')
-  list(@Req() req: AdminRequest, @Query() query: DeletionListQueryDto) {
-    return this.deletion.list(req.user.system, query);
-  }
-
-  @SystemAdmin()
-  @ApiErrorMap(VALIDATION, SYSTEM_ADMIN, NOT_FOUND, {
-    403: ['SELF_DECISION'],
-    409: ['LAST_ADMIN', 'NOT_PENDING'],
-  })
-  @Post('deletion-requests/:id/approve')
-  @HttpCode(HttpStatus.OK)
-  approve(@Param('id', ParseUUIDPipe) id: string, @Req() req: AdminRequest) {
-    return this.deletion.approve(id, admin(req));
-  }
-
-  @SystemAdmin()
-  @ApiErrorMap(VALIDATION, SYSTEM_ADMIN, NOT_FOUND, {
-    400: ['VALIDATION_FAILED'],
-    403: ['SELF_DECISION'],
-    409: ['NOT_PENDING'],
-  })
-  @Post('deletion-requests/:id/reject')
-  @HttpCode(HttpStatus.OK)
-  reject(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: AdminRequest,
-    @Body() dto: RejectDeletionDto,
-  ) {
-    return this.deletion.reject(id, dto.note, admin(req));
   }
 }
