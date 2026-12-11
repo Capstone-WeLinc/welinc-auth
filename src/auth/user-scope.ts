@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SystemType } from '@prisma/client';
+import { sharedAccount } from './admin/admin-errors';
 import type { Actor } from './user-changes';
 import type { AdminRoles } from './roles/catalog.service';
 import type { RoleAssignment } from './roles/catalog.types';
@@ -148,6 +149,19 @@ export function assertNotAdminElsewhere(
     throw new ForbiddenException(
       `This account is an admin in ${systems.join(', ')}. Send a reset code instead.`,
     );
+  }
+}
+
+/**
+ * Who does what: a system admin sends a new temporary password or unlocks only a person no other
+ * system uses (403 `SHARED_ACCOUNT`); a suite admin may for anyone.
+ */
+export function assertNotSharedReset(
+  roles: { system: SystemType }[],
+  actor: AdminCaller,
+): void {
+  if (!actor.suite && otherSystems(roles, actor.system).length > 0) {
+    throw sharedAccount();
   }
 }
 

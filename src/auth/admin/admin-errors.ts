@@ -43,6 +43,22 @@ export const notAdminOfSystem = () =>
 export const notSuiteAdmin = () =>
   coded(HttpStatus.FORBIDDEN, 'NOT_SUITE_ADMIN', 'This needs a suite admin');
 
+/** Who does what: adding people, roles and permissions belong to that system's own admin. */
+export const notSystemAdmin = () =>
+  coded(
+    HttpStatus.FORBIDDEN,
+    'NOT_SYSTEM_ADMIN',
+    "This is done by the system's own admin",
+  );
+
+/** Who does what: a system admin resets sign in only for a person no other system uses. */
+export const sharedAccount = () =>
+  coded(
+    HttpStatus.FORBIDDEN,
+    'SHARED_ACCOUNT',
+    'They use another system too. Ask a suite admin.',
+  );
+
 /** AC-14b: only the suite admin changes their own email, through their profile. */
 export const suiteAdminSelfOnly = () =>
   coded(

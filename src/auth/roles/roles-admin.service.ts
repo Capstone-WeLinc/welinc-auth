@@ -52,7 +52,7 @@ export type RolesPage = {
   system: SystemType;
   /** The system has permission keys, so custom roles can be offered (child 0002). */
   supportsCustomRoles: boolean;
-  /** Only suite admins change permissions and roles. */
+  /** Only that system's own admin changes permissions and roles; a suite admin reads. */
   canEdit: boolean;
   /** `permission_matrices.version`, the value the matrix PATCH needs. */
   version: number;
