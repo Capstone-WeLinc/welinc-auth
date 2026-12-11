@@ -99,7 +99,12 @@ describe('seedClients', () => {
     expect(calls.bms.update).toMatchObject({
       serviceScopes: {
         AUTH: ['directory.read', 'directory.contact'],
-        VMMS: ['fleet.read'],
+        VMMS: [
+          'fleet.read',
+          'vehicle.odometer.evidence.write',
+          'maintenance.utilization.write',
+          'maintenance.inspection-defect.write',
+        ],
         VRMS: ['repair.status.read', 'repair.expedite.write'],
       },
       allowedRoles: { BMS: ['ADMIN', 'CUSTOMER_SUPPORT', 'OPERATIONS'] },

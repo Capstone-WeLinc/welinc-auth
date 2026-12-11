@@ -109,10 +109,16 @@ export const CLIENTS: ClientDefinition[] = [
     grants: SYSTEM_GRANTS,
     userAudiences: ['BMS'],
     // Suite spec 0014, AC-10: BMS dispatch reads trucks and garages from the VMMS fleet API.
-    // VRMS spec 0029, AC-26: the active repair read and expedite requests to VRMS
+    // VRMS spec 0029, AC-26: the active repair read and expedite requests to VRMS.
+    // BMS spec 0031: operational handoffs to VMMS for trip odometers, utilization and defects.
     serviceScopes: {
       ...DIRECTORY,
-      VMMS: ['fleet.read'],
+      VMMS: [
+        'fleet.read',
+        'vehicle.odometer.evidence.write',
+        'maintenance.utilization.write',
+        'maintenance.inspection-defect.write',
+      ],
       VRMS: ['repair.status.read', 'repair.expedite.write'],
     },
     // Suite spec 0014, AC-1: the web app is for office roles; drivers and helpers use bms-mobile
