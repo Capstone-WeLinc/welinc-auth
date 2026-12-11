@@ -1,4 +1,5 @@
 import { fakeAdminAlerts, fakeAdminStanding } from './testing/admin.fake';
+import type { AdminStanding } from './admin/admin-standing.service';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return -- the faked database is untyped on purpose */
 import { describe, it, expect, jest } from '@jest/globals';
 import {
@@ -66,7 +67,7 @@ function managedRow(roles = [VRMS_MECHANIC]) {
   };
 }
 
-function build() {
+function build(standings: Record<string, AdminStanding> = {}) {
   const db = {
     user: {
       findFirst: fn(),
@@ -77,8 +78,13 @@ function build() {
       create: fn(),
       count: fn(),
     },
-    userRoleAssignment: { createMany: fn() },
-    accountEvent: { create: fn(), createMany: fn(), findMany: fn() },
+    userRoleAssignment: { createMany: fn(), deleteMany: fn() },
+    accountEvent: {
+      create: fn(),
+      createMany: fn(),
+      findMany: fn(),
+      findFirst: fn(),
+    },
     passwordResetToken: { create: fn() },
     $queryRaw: fn(),
     $transaction: fn(),
@@ -107,10 +113,10 @@ function build() {
       db as unknown as PrismaService,
       new AccountEventsService(db as unknown as PrismaService, noGeo),
     ),
-    fakeAdminStanding(),
+    fakeAdminStanding(standings),
     fakeAdminAlerts(),
   );
-  return { service, db };
+  return { service, db, sessions };
 }
 
 function changesWritten(db: ReturnType<typeof build>['db']) {
@@ -330,56 +336,127 @@ describe('welinc-auth system scoping', () => {
     });
   });
 
-  describe('updateUserStatus', () => {
-    // Who does what: the whole account's status is the suite admin's
-    it('refuses a system admin with NOT_SUITE_ADMIN, before any read', async () => {
+  describe('updateUserStatus (who does what)', () => {
+    const pedro = (roles = [VRMS_MECHANIC], isActive = true) => ({
+      id: USER_ID,
+      name: 'Pedro',
+      email: 'pedro@welinc.com',
+      isActive,
+      deletedAt: null,
+      roles,
+    });
+    const vrmsAdminStanding = {
+      [USER_ID]: { suiteAdmin: false, adminOf: [SystemType.VRMS] },
+    };
+
+    it('lets a system admin deactivate the whole account of a person only their system uses', async () => {
       const { service, db } = build();
+      db.user.findFirst.mockResolvedValue(pedro());
+      db.user.update.mockResolvedValue(managedRow());
 
-      const error = await service
-        .updateUserStatus(USER_ID, { isActive: false }, vrmsAdmin)
-        .catch((e: unknown) => e);
+      await service.updateUserStatus(USER_ID, { isActive: false }, vrmsAdmin);
 
-      expect(codeOf(error)).toBe('NOT_SUITE_ADMIN');
-      expect(db.$transaction).not.toHaveBeenCalled();
+      expect(db.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { isActive: false } }),
+      );
+      expect(db.userRoleAssignment.deleteMany).not.toHaveBeenCalled();
     });
 
-    it('refuses a system admin activating through an edit too', async () => {
+    it('takes a shared person off this system only: their roles here go, nothing else', async () => {
+      const { service, db, sessions } = build();
+      db.user.findFirst.mockResolvedValue(
+        pedro([VRMS_MECHANIC, BMS_OPERATIONS]),
+      );
+      db.user.findUniqueOrThrow.mockResolvedValue(managedRow([BMS_OPERATIONS]));
+
+      const result = await service.updateUserStatus(
+        USER_ID,
+        { isActive: false },
+        vrmsAdmin,
+      );
+
+      expect(db.userRoleAssignment.deleteMany).toHaveBeenCalledWith({
+        where: { userId: USER_ID, system: SystemType.VRMS },
+      });
+      expect(db.user.update).not.toHaveBeenCalled();
+      expect(sessions.endAllForUser).not.toHaveBeenCalled();
+      expect(changesWritten(db)).toEqual([
+        expect.objectContaining({
+          type: AccountEventType.ROLE_CHANGED,
+          field: 'deactivated',
+          oldValue: 'MECHANIC@VRMS',
+          newValue: null,
+          system: SystemType.VRMS,
+        }),
+      ]);
+      expect(result.otherSystems).toEqual([SystemType.BMS]);
+    });
+
+    it('puts back the roles of the last deactivation on Reactivate', async () => {
       const { service, db } = build();
-      db.user.findUnique.mockResolvedValue({
-        id: USER_ID,
-        name: 'Pedro',
-        email: 'pedro@welinc.com',
-        isActive: false,
-        deletedAt: null,
-        roles: [VRMS_MECHANIC],
+      db.user.findFirst.mockResolvedValue(pedro([BMS_OPERATIONS]));
+      db.accountEvent.findFirst.mockResolvedValue({
+        field: 'deactivated',
+        oldValue: 'MECHANIC@VRMS',
       });
-      db.user.findFirst.mockResolvedValue({
-        id: USER_ID,
-        name: 'Pedro',
-        email: 'pedro@welinc.com',
-        isActive: false,
-        deletedAt: null,
-        roles: [VRMS_MECHANIC],
+      db.user.findUniqueOrThrow.mockResolvedValue(
+        managedRow([VRMS_MECHANIC, BMS_OPERATIONS]),
+      );
+
+      await service.updateUserStatus(USER_ID, { isActive: true }, vrmsAdmin);
+
+      expect(db.userRoleAssignment.createMany).toHaveBeenCalledWith({
+        data: [{ userId: USER_ID, role: 'MECHANIC', system: SystemType.VRMS }],
       });
+      expect(changesWritten(db)).toEqual([
+        expect.objectContaining({
+          type: AccountEventType.ROLE_CHANGED,
+          field: 'reactivated',
+          newValue: 'MECHANIC@VRMS',
+          system: SystemType.VRMS,
+        }),
+      ]);
+    });
+
+    it('answers 404 on Reactivate when this system never took them off', async () => {
+      const { service, db } = build();
+      db.user.findFirst.mockResolvedValue(pedro([BMS_OPERATIONS]));
+      db.accountEvent.findFirst.mockResolvedValue({
+        field: 'roles',
+        oldValue: 'MECHANIC@VRMS',
+      });
+
+      await expect(
+        service.updateUserStatus(USER_ID, { isActive: true }, vrmsAdmin),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(db.userRoleAssignment.createMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses a suite admin on an ordinary person with NOT_AN_ADMIN_ACCOUNT', async () => {
+      const { service, db } = build();
+      db.user.findFirst.mockResolvedValue(
+        pedro([VRMS_MECHANIC, BMS_OPERATIONS]),
+      );
 
       const error = await service
-        .updateUser(USER_ID, { isActive: true }, vrmsAdmin)
+        .updateUserStatus(USER_ID, { isActive: false }, vrmsSuite)
         .catch((e: unknown) => e);
 
-      expect(codeOf(error)).toBe('NOT_SUITE_ADMIN');
+      expect(codeOf(error)).toBe('NOT_AN_ADMIN_ACCOUNT');
+      expect((error as { getStatus(): number }).getStatus()).toBe(403);
       expect(db.user.update).not.toHaveBeenCalled();
     });
 
     // covers: AC-28
-    it('lets a suite admin deactivate a shared account', async () => {
-      const { service, db } = build();
+    it('lets a suite admin deactivate a shared admin account', async () => {
+      const { service, db } = build({
+        [USER_ID]: { suiteAdmin: false, adminOf: [SystemType.BMS] },
+      });
       db.user.findFirst.mockResolvedValue({
         isActive: true,
-        roles: [VRMS_MECHANIC, BMS_OPERATIONS],
+        roles: [VRMS_MECHANIC, BMS_ADMIN],
       });
-      db.user.update.mockResolvedValue(
-        managedRow([VRMS_MECHANIC, BMS_OPERATIONS]),
-      );
+      db.user.update.mockResolvedValue(managedRow([VRMS_MECHANIC, BMS_ADMIN]));
 
       const result = await service.updateUserStatus(
         USER_ID,
@@ -390,9 +467,42 @@ describe('welinc-auth system scoping', () => {
       expect(db.user.update).toHaveBeenCalled();
       expect(result.otherSystems).toEqual([SystemType.BMS]);
     });
+
+    it('sends a system admin switching a shared account through an edit to Deactivate', async () => {
+      const { service, db } = build();
+      const row = pedro([VRMS_MECHANIC, BMS_OPERATIONS], false);
+      db.user.findUnique.mockResolvedValue(row);
+      db.user.findFirst.mockResolvedValue(row);
+
+      const error = await service
+        .updateUser(USER_ID, { isActive: true }, vrmsAdmin)
+        .catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('USE_STATUS_ROUTE');
+      expect(db.user.update).not.toHaveBeenCalled();
+    });
+
+    it('lets a suite admin edit an admin account but not an ordinary one', async () => {
+      const row = pedro([VRMS_MECHANIC]);
+      const plain = build();
+      plain.db.user.findUnique.mockResolvedValue(row);
+      plain.db.user.findFirst.mockResolvedValue(row);
+      const error = await plain.service
+        .updateUser(USER_ID, { isActive: false }, vrmsSuite)
+        .catch((e: unknown) => e);
+      expect(codeOf(error)).toBe('NOT_AN_ADMIN_ACCOUNT');
+
+      const admin = build(vrmsAdminStanding);
+      const adminRow = pedro([role('ADMIN', SystemType.VRMS)]);
+      admin.db.user.findUnique.mockResolvedValue(adminRow);
+      admin.db.user.findFirst.mockResolvedValue(adminRow);
+      admin.db.user.update.mockResolvedValue(managedRow());
+      await admin.service.updateUser(USER_ID, { isActive: false }, vrmsSuite);
+      expect(admin.db.user.update).toHaveBeenCalled();
+    });
   });
 
-  describe('shared accounts: temporary password and unlock', () => {
+  describe('temporary password and unlock', () => {
     const shared = {
       id: USER_ID,
       name: 'Pedro',
@@ -404,57 +514,45 @@ describe('welinc-auth system scoping', () => {
       roles: [VRMS_MECHANIC, BMS_OPERATIONS],
     };
 
-    it('refuses a system admin a new temporary password for a shared account', async () => {
+    it('lets a system admin send a shared person a new temporary password', async () => {
       const { service, db } = build();
       db.user.findFirst.mockResolvedValue(shared);
 
-      const error = await service
-        .sendPasswordCode(USER_ID, vrmsAdmin)
-        .catch((e: unknown) => e);
-
-      expect(codeOf(error)).toBe('SHARED_ACCOUNT');
-      expect((error as { getStatus(): number }).getStatus()).toBe(403);
+      await expect(
+        service.sendPasswordCode(USER_ID, vrmsAdmin),
+      ).resolves.toBeUndefined();
     });
 
-    it('refuses a system admin the unlock of a shared account, writing nothing', async () => {
-      const { service, db } = build();
-      db.user.findFirst.mockResolvedValue(shared);
-
-      const error = await service
-        .unlockUser(USER_ID, vrmsAdmin)
-        .catch((e: unknown) => e);
-
-      expect(codeOf(error)).toBe('SHARED_ACCOUNT');
-      expect(db.user.update).not.toHaveBeenCalled();
-    });
-
-    it('lets a system admin unlock a person only their system uses', async () => {
-      const { service, db } = build();
-      db.user.findFirst.mockResolvedValue({
-        ...shared,
-        roles: [VRMS_MECHANIC],
-      });
-      db.user.update.mockResolvedValue(managedRow([VRMS_MECHANIC]));
-
-      await service.unlockUser(USER_ID, vrmsAdmin);
-
-      expect(db.user.update).toHaveBeenCalled();
-    });
-
-    it('lets a suite admin unlock a shared account', async () => {
+    it('lets a system admin unlock a shared person', async () => {
       const { service, db } = build();
       db.user.findFirst.mockResolvedValue(shared);
       db.user.update.mockResolvedValue(
         managedRow([VRMS_MECHANIC, BMS_OPERATIONS]),
       );
 
-      await service.unlockUser(USER_ID, vrmsSuite);
+      await service.unlockUser(USER_ID, vrmsAdmin);
 
       expect(db.user.update).toHaveBeenCalled();
     });
+
+    it('refuses a suite admin the unlock or reset of an ordinary person', async () => {
+      const { service, db } = build();
+      db.user.findFirst.mockResolvedValue(shared);
+
+      const unlock = await service
+        .unlockUser(USER_ID, vrmsSuite)
+        .catch((e: unknown) => e);
+      const reset = await service
+        .sendPasswordCode(USER_ID, vrmsSuite)
+        .catch((e: unknown) => e);
+
+      expect(codeOf(unlock)).toBe('NOT_AN_ADMIN_ACCOUNT');
+      expect(codeOf(reset)).toBe('NOT_AN_ADMIN_ACCOUNT');
+      expect(db.user.update).not.toHaveBeenCalled();
+    });
   });
 
-  describe('suite admins give no access and no roles', () => {
+  describe('suite admins appoint and remove system admins only', () => {
     it('refuses create and attach with NOT_SYSTEM_ADMIN', async () => {
       const { service, db } = build();
 
@@ -474,16 +572,34 @@ describe('welinc-auth system scoping', () => {
       expect(db.user.create).not.toHaveBeenCalled();
     });
 
-    it('refuses a role change with NOT_SYSTEM_ADMIN', async () => {
+    const row = {
+      id: USER_ID,
+      name: 'Pedro',
+      email: 'pedro@welinc.com',
+      isActive: true,
+      deletedAt: null,
+      roles: [VRMS_MECHANIC],
+    };
+
+    it('refuses a role change that is not the admin role with NOT_SYSTEM_ADMIN', async () => {
       const { service, db } = build();
-      const row = {
-        id: USER_ID,
-        name: 'Pedro',
-        email: 'pedro@welinc.com',
-        isActive: true,
-        deletedAt: null,
-        roles: [VRMS_MECHANIC],
-      };
+      db.user.findUnique.mockResolvedValue(row);
+      db.user.findFirst.mockResolvedValue(row);
+
+      const error = await service
+        .updateUser(
+          USER_ID,
+          { roleAssignments: [role('CHIEF_MECHANIC', SystemType.VRMS)] },
+          vrmsSuite,
+        )
+        .catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('NOT_SYSTEM_ADMIN');
+      expect(db.user.update).not.toHaveBeenCalled();
+    });
+
+    it('lets a suite admin appoint an ordinary person as system admin, with the password again', async () => {
+      const { service, db } = build();
       db.user.findUnique.mockResolvedValue(row);
       db.user.findFirst.mockResolvedValue(row);
 
@@ -495,7 +611,8 @@ describe('welinc-auth system scoping', () => {
         )
         .catch((e: unknown) => e);
 
-      expect(codeOf(error)).toBe('NOT_SYSTEM_ADMIN');
+      // Past the who does what rules: only the recheck stops it
+      expect(codeOf(error)).toBe('REAUTH_REQUIRED');
       expect(db.user.update).not.toHaveBeenCalled();
     });
   });

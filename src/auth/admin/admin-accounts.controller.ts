@@ -322,7 +322,7 @@ export class AdminAccountsController {
     400: ['UNKNOWN_ROLE'],
     403: [
       'NOT_ADMIN_OF_SYSTEM',
-      'NOT_SUITE_ADMIN',
+      'NOT_AN_ADMIN_ACCOUNT',
       'NOT_SYSTEM_ADMIN',
       'REAUTH_REQUIRED',
       'SUITE_ADMIN_SELF_ONLY',
@@ -336,6 +336,7 @@ export class AdminAccountsController {
       'SELF_EMAIL',
       'SUITE_ADMIN_NO_ROLES',
       'TEMPORARY_ROLE',
+      'USE_STATUS_ROUTE',
       null,
     ],
   })
@@ -352,8 +353,9 @@ export class AdminAccountsController {
 
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, {
-    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_SUITE_ADMIN'],
-    409: ['IS_SUITE_ADMIN', 'LAST_ADMIN', null],
+    400: ['UNKNOWN_ROLE'],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_AN_ADMIN_ACCOUNT', 'REAUTH_REQUIRED'],
+    409: ['IS_SUITE_ADMIN', 'LAST_ADMIN', 'ROLE_LIMIT', null],
   })
   @Patch('users/:id/status')
   @UseGuards(PortalCsrfGuard)
@@ -364,14 +366,14 @@ export class AdminAccountsController {
   ) {
     return this.authService.updateUserStatus(
       id,
-      { isActive: dto.isActive },
+      { isActive: dto.isActive, reauthToken: dto.reauthToken },
       systemScope(req, dto.system),
     );
   }
 
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, {
-    403: ['NOT_ADMIN_OF_SYSTEM', 'REAUTH_REQUIRED', 'SHARED_ACCOUNT'],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_AN_ADMIN_ACCOUNT', 'REAUTH_REQUIRED'],
   })
   @Patch('users/:id/unlock')
   @UseGuards(PortalCsrfGuard)
@@ -390,7 +392,7 @@ export class AdminAccountsController {
   /** A reset code, or a setup code while setup is pending (AC-16, spec 0009). */
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, CODE_MAIL, {
-    403: ['NOT_ADMIN_OF_SYSTEM', 'REAUTH_REQUIRED', 'SHARED_ACCOUNT'],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_AN_ADMIN_ACCOUNT', 'REAUTH_REQUIRED'],
     409: ['NOT_ACTIVE'],
   })
   @Post('users/:id/reset-code')
@@ -454,7 +456,12 @@ export class AdminAccountsController {
 
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, {
-    403: ['NOT_ADMIN_OF_SYSTEM', 'REAUTH_REQUIRED', null],
+    403: [
+      'NOT_ADMIN_OF_SYSTEM',
+      'NOT_AN_ADMIN_ACCOUNT',
+      'REAUTH_REQUIRED',
+      null,
+    ],
   })
   @Delete('users/:id/sessions')
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -491,7 +498,7 @@ export class AdminAccountsController {
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, {
     400: ['VALIDATION_FAILED'],
-    403: ['NOT_ADMIN_OF_SYSTEM', null],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_AN_ADMIN_ACCOUNT', null],
     409: ['IS_SUITE_ADMIN', 'LAST_ADMIN', null],
   })
   @Delete('users/:id')
@@ -514,7 +521,7 @@ export class AdminAccountsController {
    */
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, {
-    403: ['NOT_SUITE_ADMIN', 'REAUTH_REQUIRED'],
+    403: ['NOT_AN_ADMIN_ACCOUNT', 'NOT_SUITE_ADMIN', 'REAUTH_REQUIRED'],
     409: ['IS_SUITE_ADMIN', 'LAST_ADMIN', 'SELF_ROLE'],
   })
   @Post('users/:id/remove-access')
@@ -533,7 +540,7 @@ export class AdminAccountsController {
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, NOT_FOUND, {
     400: ['VALIDATION_FAILED'],
-    403: ['NOT_ADMIN_OF_SYSTEM'],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_AN_ADMIN_ACCOUNT'],
     409: ['NOT_RESTORABLE'],
   })
   @Post('users/:id/restore')

@@ -45,8 +45,6 @@ const actor = {
   system: SystemType.VRMS,
   sid: 'sid-admin',
 };
-/** Who does what: the whole account's status is the suite admin's. */
-const suiteActor = { ...actor, suite: true };
 
 type Fn = jest.Mock<(...args: any[]) => any>;
 const fn = (): Fn => jest.fn<(...args: any[]) => any>();
@@ -190,7 +188,7 @@ describe('AuthService admin writes', () => {
       const { service, db } = build();
 
       await expect(
-        service.updateUserStatus(ADMIN_ID, { isActive: false }, suiteActor),
+        service.updateUserStatus(ADMIN_ID, { isActive: false }, actor),
       ).rejects.toThrow(
         new ConflictException("You can't deactivate your own account."),
       );
@@ -202,7 +200,7 @@ describe('AuthService admin writes', () => {
       db.user.findFirst.mockResolvedValue(null);
 
       await expect(
-        service.updateUserStatus(USER_ID, { isActive: false }, suiteActor),
+        service.updateUserStatus(USER_ID, { isActive: false }, actor),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
@@ -216,7 +214,7 @@ describe('AuthService admin writes', () => {
       db.user.count.mockResolvedValue(0);
 
       await expect(
-        service.updateUserStatus(USER_ID, { isActive: false }, suiteActor),
+        service.updateUserStatus(USER_ID, { isActive: false }, actor),
       ).rejects.toThrow('This is the last VRMS admin.');
       expect(db.user.update).not.toHaveBeenCalled();
       expect(changesWritten(db)).toEqual([]);
@@ -233,7 +231,7 @@ describe('AuthService admin writes', () => {
       const result = await service.updateUserStatus(
         USER_ID,
         { isActive: false },
-        suiteActor,
+        actor,
       );
 
       expect(result.isActive).toBe(false);
@@ -248,7 +246,7 @@ describe('AuthService admin writes', () => {
       });
       db.user.update.mockResolvedValue(managedRow({ isActive: false }));
 
-      await service.updateUserStatus(USER_ID, { isActive: false }, suiteActor);
+      await service.updateUserStatus(USER_ID, { isActive: false }, actor);
 
       expect(db.$transaction).toHaveBeenCalledTimes(1);
       expect(changesWritten(db)).toEqual([
@@ -269,7 +267,7 @@ describe('AuthService admin writes', () => {
       });
       db.user.update.mockResolvedValue(managedRow());
 
-      await service.updateUserStatus(USER_ID, { isActive: true }, suiteActor);
+      await service.updateUserStatus(USER_ID, { isActive: true }, actor);
 
       expect(adminLocks(db)).toHaveLength(0);
       expect(changesWritten(db)[0]).toMatchObject({
@@ -286,7 +284,7 @@ describe('AuthService admin writes', () => {
       });
       db.user.findUniqueOrThrow.mockResolvedValue(managedRow());
 
-      await service.updateUserStatus(USER_ID, { isActive: true }, suiteActor);
+      await service.updateUserStatus(USER_ID, { isActive: true }, actor);
 
       expect(db.user.update).not.toHaveBeenCalled();
       expect(changesWritten(db)).toEqual([]);
@@ -460,7 +458,7 @@ describe('AuthService admin writes', () => {
       const { service } = arrange(existing({ id: ADMIN_ID }));
 
       await expect(
-        service.updateUser(ADMIN_ID, { isActive: false }, suiteActor),
+        service.updateUser(ADMIN_ID, { isActive: false }, actor),
       ).rejects.toThrow("You can't deactivate your own account.");
     });
 
@@ -502,7 +500,7 @@ describe('AuthService admin writes', () => {
       db.user.count.mockResolvedValue(0);
 
       await expect(
-        service.updateUser(USER_ID, { isActive: false }, suiteActor),
+        service.updateUser(USER_ID, { isActive: false }, actor),
       ).rejects.toThrow('This is the last VRMS admin.');
     });
 
@@ -540,7 +538,7 @@ describe('AuthService admin writes', () => {
       db.user.count.mockResolvedValue(0);
 
       await expect(
-        service.updateUser(USER_ID, { isActive: false }, suiteActor),
+        service.updateUser(USER_ID, { isActive: false }, actor),
       ).rejects.toThrow('This is the last VRMS admin.');
       expect(db.user.update).not.toHaveBeenCalled();
     });
@@ -585,7 +583,16 @@ describe('AuthService admin writes', () => {
         }),
       );
 
-      await service.updateUser(USER_ID, { isActive: false }, suiteActor);
+      // A shared account's whole status: a suite admin's, on an admin account
+      jest.spyOn(service['admins'], 'standing').mockResolvedValue({
+        suiteAdmin: false,
+        adminOf: [SystemType.BMS, SystemType.VRMS],
+      });
+      await service.updateUser(
+        USER_ID,
+        { isActive: false },
+        { ...actor, suite: true },
+      );
 
       const locked = adminLocks(db).map((call) => call[1]);
       expect(locked).toEqual([SystemType.BMS, SystemType.VRMS]);
@@ -652,7 +659,7 @@ describe('AuthService admin writes', () => {
     it('writes DEACTIVATED when an edit switches the user off', async () => {
       const { service, db } = arrange();
 
-      await service.updateUser(USER_ID, { isActive: false }, suiteActor);
+      await service.updateUser(USER_ID, { isActive: false }, actor);
 
       expect(changesWritten(db)).toEqual([
         expect.objectContaining({ type: AccountEventType.DEACTIVATED }),

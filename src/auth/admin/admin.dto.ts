@@ -162,7 +162,7 @@ export class AdminUpdateUserDto extends UpdateUserDto {
   system!: SystemType;
 }
 
-export class AdminSetStatusDto extends AdminSystemDto {
+export class AdminSetStatusDto extends AdminSystemReauthDto {
   @IsBoolean()
   isActive!: boolean;
 }

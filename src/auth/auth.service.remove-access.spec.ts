@@ -1,10 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return -- the faked database is untyped on purpose */
 import { describe, it, expect, jest } from '@jest/globals';
-import {
-  AccountEventType,
-  SessionEndReason,
-  SystemType,
-} from '@prisma/client';
+import { AccountEventType, SessionEndReason, SystemType } from '@prisma/client';
 import { fakeConfig } from '../config/fake-config.setup';
 import type { MailService } from '../shared/mail.service';
 import type { PrismaService } from '../shared/prisma.service';
@@ -80,14 +76,21 @@ function build(opts: {
     {} as CodeService,
     new AccountEventsService(db as unknown as PrismaService, noGeo),
     { consumeReauthToken } as unknown as PasswordCheckService,
-    fakeAdminStanding(
-      Object.fromEntries(
+    fakeAdminStanding({
+      // The person's standing from their roles: the admin role makes an admin account
+      [USER_ID]: {
+        suiteAdmin: false,
+        adminOf: (opts.person?.roles ?? [])
+          .filter((r) => r.role === 'ADMIN')
+          .map((r) => r.system),
+      },
+      ...Object.fromEntries(
         (opts.suiteAdmins ?? []).map((id) => [
           id,
           { suiteAdmin: true, adminOf: [] },
         ]),
       ),
-    ),
+    }),
     alerts,
   );
   return { service, db, consumeReauthToken, endAllForUser, alerts };
@@ -157,7 +160,7 @@ describe('AuthService.removeAllAccess (who does what)', () => {
 
   it('always asks for the password again, and writes nothing without it', async () => {
     const { service, db, endAllForUser } = build({
-      person: { isActive: true, roles: [VRMS_MECHANIC] },
+      person: { isActive: true, roles: [VRMS_MECHANIC, BMS_ADMIN] },
     });
 
     expect(
@@ -201,15 +204,16 @@ describe('AuthService.removeAllAccess (who does what)', () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 
-  it('changes nothing for a person with no access left', async () => {
+  it('refuses an ordinary person (no admin role anywhere) with NOT_AN_ADMIN_ACCOUNT', async () => {
     const { service, db, consumeReauthToken } = build({
-      person: { isActive: true, roles: [] },
+      person: { isActive: true, roles: [VRMS_MECHANIC] },
     });
 
-    await expect(
-      service.removeAllAccess(USER_ID, suite, undefined),
-    ).resolves.toEqual({ id: USER_ID, systems: [] });
+    expect(await codeOf(service.removeAllAccess(USER_ID, suite, 'token'))).toBe(
+      'NOT_AN_ADMIN_ACCOUNT',
+    );
     expect(consumeReauthToken).not.toHaveBeenCalled();
+    expect(db.userRoleAssignment.deleteMany).not.toHaveBeenCalled();
     expect(events(db)).toEqual([]);
   });
 });

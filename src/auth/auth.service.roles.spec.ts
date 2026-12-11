@@ -345,14 +345,7 @@ describe('spec 0004 role rules in user admin', () => {
         roles: [role('ADMIN')],
       });
 
-      await service.updateUserStatus(
-        USER_ID,
-        { isActive: false },
-        {
-          ...vrmsAdmin,
-          suite: true,
-        },
-      );
+      await service.updateUserStatus(USER_ID, { isActive: false }, vrmsAdmin);
 
       expect(order).toEqual(['lock', 'raw']);
     });

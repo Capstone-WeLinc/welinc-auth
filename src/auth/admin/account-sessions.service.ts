@@ -9,7 +9,11 @@ import { AccountEventsService } from '../events/account-events.service';
 import { PasswordCheckService } from '../reauth/password-check.service';
 import { SessionService } from '../sessions/session.service';
 import { change } from '../user-changes';
-import { assertInSystem, type AdminCaller } from '../user-scope';
+import {
+  assertInSystem,
+  assertSuiteMayAct,
+  type AdminCaller,
+} from '../user-scope';
 import { AdminAlertsService } from './admin-alerts.service';
 import {
   AdminStandingService,
@@ -70,6 +74,7 @@ export class AccountSessionsService {
       assertInSystem(user?.deletedAt ? null : user, actor.system);
       if (userId === actor.id) throw new ForbiddenException(SELF_END_ALL);
       const standing = await this.admins.standing(userId, tx);
+      assertSuiteMayAct(actor, standing);
       if (isAdmin(standing)) {
         await this.passwords.consumeReauthToken(
           tx,

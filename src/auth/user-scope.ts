@@ -6,7 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SystemType } from '@prisma/client';
-import { sharedAccount } from './admin/admin-errors';
+import { notAnAdminAccount } from './admin/admin-errors';
+import type { AdminStanding } from './admin/admin-standing.service';
 import type { Actor } from './user-changes';
 import type { AdminRoles } from './roles/catalog.service';
 import type { RoleAssignment } from './roles/catalog.types';
@@ -153,16 +154,15 @@ export function assertNotAdminElsewhere(
 }
 
 /**
- * Who does what: a system admin sends a new temporary password or unlocks only a person no other
- * system uses (403 `SHARED_ACCOUNT`); a suite admin may for anyone.
+ * Who does what: a suite admin acts only on admin accounts (403 `NOT_AN_ADMIN_ACCOUNT`); a
+ * system admin acts on anyone of their system.
  */
-export function assertNotSharedReset(
-  roles: { system: SystemType }[],
-  actor: AdminCaller,
+export function assertSuiteMayAct(
+  actor: { suite?: boolean },
+  target: AdminStanding,
 ): void {
-  if (!actor.suite && otherSystems(roles, actor.system).length > 0) {
-    throw sharedAccount();
-  }
+  const adminAccount = target.suiteAdmin || target.adminOf.length > 0;
+  if (actor.suite === true && !adminAccount) throw notAnAdminAccount();
 }
 
 /** 403 on deleting an account another system still uses (AC-28). */

@@ -49,8 +49,8 @@ import {
 import {
   isSuiteAdmin,
   isSuiteAdminNoRolesError,
-  notSuiteAdmin,
   notSystemAdmin,
+  useStatusRoute,
   suiteAdminNoRoles,
   suiteAdminSelfOnly,
   temporaryRole,
@@ -129,6 +129,7 @@ import {
   assertAnotherAdmin,
   change,
   lockAccount,
+  parseRolesKey,
   roleChanges,
   rolesKey,
 } from './user-changes';
@@ -145,7 +146,7 @@ import {
   assertInSystem,
   assertNotAdminElsewhere,
   assertNotShared,
-  assertNotSharedReset,
+  assertSuiteMayAct,
   assertOwnSystemRoles,
   otherSystems,
   replaceSystemRoles,
@@ -1033,7 +1034,8 @@ export class AuthService {
         },
       });
       assertInSystem(existing, actor.system);
-      assertNotSharedReset(existing.roles, actor);
+      const target = await this.admins.standing(userId, tx);
+      assertSuiteMayAct(actor, target);
       // Not locked (or the lock ran out): nothing changes, so no change row, no recheck and no alert
       if (!lockActive(existing.lockedAt)) {
         return {
@@ -1045,7 +1047,6 @@ export class AuthService {
         };
       }
       // Spec 0013, AC-14b: unlocking an admin account needs the actor's password again
-      const target = await this.admins.standing(userId, tx);
       if (isAdmin(target)) await this.useAdminAction(tx, actor, reauthToken);
       const updated = await tx.user.update({
         where: { id: userId },
@@ -1095,7 +1096,8 @@ export class AuthService {
       },
     });
     assertInSystem(user, actor.system);
-    assertNotSharedReset(user.roles, actor);
+    const target = await this.admins.standing(userId);
+    assertSuiteMayAct(actor, target);
     if (!user.isActive) {
       throw coded(
         HttpStatus.CONFLICT,
@@ -1103,7 +1105,6 @@ export class AuthService {
         'Activate this account before sending it a code',
       );
     }
-    const target = await this.admins.standing(userId);
     if (isAdmin(target)) {
       await this.prisma.$transaction((tx) =>
         this.useAdminAction(tx, actor, reauthToken),
@@ -1953,9 +1954,27 @@ export class AuthService {
           const isActiveChanging =
             typeof dto.isActive === 'boolean' &&
             dto.isActive !== existingUser.isActive;
-          // Who does what: roles are the system admin's; the whole account's status the suite's
-          if (areRolesChanging && actor.suite) throw notSystemAdmin();
-          if (isActiveChanging && !actor.suite) throw notSuiteAdmin();
+          // Who does what: a suite admin only appoints or removes a system admin (the admin
+          // role, also on a person who holds none yet) and acts only on admin accounts
+          if (actor.suite) {
+            const adminChange =
+              areRolesChanging &&
+              holdsAdmin(existingUser.roles, actor.system, admins) !==
+                holdsAdmin(roleAssignments, actor.system, admins);
+            if (areRolesChanging && !adminChange) throw notSystemAdmin();
+            if (isNameChanging || isEmailChanging || isActiveChanging) {
+              assertSuiteMayAct(actor, target);
+            }
+          }
+          // A system admin switches the whole account only for a person no other system uses;
+          // for anyone else Deactivate (PATCH users/:id/status) takes them off this system only
+          if (
+            isActiveChanging &&
+            !actor.suite &&
+            otherSystems(existingUser.roles, actor.system).length > 0
+          ) {
+            throw useStatusRoute();
+          }
 
           if (actor.id === userId) {
             if (areRolesChanging) throw new ConflictException(SELF_ROLE);
@@ -2010,8 +2029,8 @@ export class AuthService {
                 (r) => !before.has(`${r.role}@${r.system}`),
               )
             : [];
-          // AC-14c: every role a suite admin gives rechecks their password and alerts
-          const suiteGives = actor.suite === true && added.length > 0;
+          // AC-14c: every role a suite admin gives or takes rechecks their password
+          const suiteGives = actor.suite === true && areRolesChanging;
           const emailOnAdmin = isEmailChanging && isAdmin(target);
           if (givesAdmin || emailOnAdmin || suiteGives) {
             await this.useAdminAction(tx, actor, dto.reauthToken);
@@ -2160,13 +2179,17 @@ export class AuthService {
 
   async updateUserStatus(
     userId: string,
-    dto: SetUserStatusDto,
+    dto: SetUserStatusDto & { reauthToken?: unknown },
     actor: AdminCaller,
   ): Promise<ScopedUserResponse> {
-    // Who does what: activating or deactivating the whole account is for suite admins only
-    if (!actor.suite) throw notSuiteAdmin();
     if (!dto.isActive && actor.id === userId) {
       throw new ConflictException(SELF_DEACTIVATE);
+    }
+    // Who does what: a system admin takes a person another system also uses off their own
+    // system only (their roles there go), and puts back what the last such step took
+    if (!actor.suite) {
+      const perSystem = await this.perSystemStatus(userId, dto, actor);
+      if (perSystem) return perSystem;
     }
 
     const user = await this.prisma.$transaction(async (tx) => {
@@ -2181,6 +2204,7 @@ export class AuthService {
       });
       // A shared account may be deactivated: it blocks every system, and the web app says so
       assertInSystem(existing, actor.system);
+      assertSuiteMayAct(actor, await this.admins.standing(userId, tx));
       // No change: no write and no change row
       if (existing.isActive === dto.isActive) {
         return tx.user.findUniqueOrThrow({
@@ -2229,6 +2253,149 @@ export class AuthService {
   }
 
   /**
+   * Who does what: "off in my system only". For a person who also holds roles in another system,
+   * a system admin's Deactivate removes their roles in this system (one ROLE_CHANGED with
+   * `field: "deactivated"` and the roles taken as `oldValue`); other systems, the account and
+   * its sessions stay. Reactivate puts back the roles of the latest such event (`field:
+   * "reactivated"`), with the password again when they include the admin role. Null when the
+   * whole account path applies (a person only this system uses, or a whole account switched off).
+   */
+  private async perSystemStatus(
+    userId: string,
+    dto: SetUserStatusDto & { reauthToken?: unknown },
+    actor: AdminCaller,
+  ): Promise<ScopedUserResponse | null> {
+    const system = actor.system;
+    const found = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: {
+        isActive: true,
+        roles: { select: { role: true, system: true } },
+      },
+    });
+    if (!found) return null;
+    const holdsHere = found.roles.some((r) => r.system === system);
+    const shared = otherSystems(found.roles, system).length > 0;
+    if (holdsHere && (!shared || (dto.isActive && !found.isActive))) {
+      return null;
+    }
+    if (!holdsHere && !dto.isActive)
+      throw new NotFoundException('User not found');
+
+    const { user, alerts } = await this.prisma.$transaction(async (tx) => {
+      const admins = await this.catalog.adminRoles(tx);
+      if (!dto.isActive) {
+        await lockAccount(tx, userId);
+        const existing = await tx.user.findFirst({
+          where: { id: userId, deletedAt: null },
+          select: {
+            isActive: true,
+            roles: { select: { role: true, system: true } },
+          },
+        });
+        assertInSystem(existing, system);
+        const taken = existing.roles
+          .filter((r) => r.system === system)
+          .map((r) => ({ role: r.role, system: r.system }));
+        const kept = existing.roles
+          .filter((r) => r.system !== system)
+          .map((r) => ({ role: r.role, system: r.system }));
+        if (existing.isActive && holdsAdmin(taken, system, admins)) {
+          await assertAnotherAdmin(tx, userId, system);
+        }
+        await tx.userRoleAssignment.deleteMany({ where: { userId, system } });
+        await this.events.record(
+          tx,
+          change(userId, actor, AccountEventType.ROLE_CHANGED, {
+            field: 'deactivated',
+            oldValue: rolesKey(taken),
+            newValue: null,
+            system,
+          }),
+        );
+        return {
+          user: await tx.user.findUniqueOrThrow({
+            where: { id: userId },
+            select: MANAGED_USER_SELECT,
+          }),
+          alerts: await this.adminRoleAlerts(
+            userId,
+            taken.concat(kept),
+            kept,
+            tx,
+          ),
+        };
+      }
+
+      const last = await tx.accountEvent.findFirst({
+        where: { userId, system, type: AccountEventType.ROLE_CHANGED },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { field: true, oldValue: true },
+      });
+      if (last?.field !== 'deactivated' || !last.oldValue) {
+        throw new NotFoundException('User not found');
+      }
+      const back = parseRolesKey(last.oldValue).filter(
+        (r) => r.system === system,
+      );
+      // The role rows before the account row, as every assignment path (suite spec 0018)
+      await this.catalog.lockLiveRoles(
+        tx,
+        system,
+        back.map((r) => r.role),
+      );
+      await lockAccount(tx, userId);
+      const existing = await tx.user.findFirst({
+        where: { id: userId, deletedAt: null },
+        select: { roles: { select: { role: true, system: true } } },
+      });
+      if (!existing) throw new NotFoundException('User not found');
+      const before = existing.roles.map((r) => ({
+        role: r.role,
+        system: r.system,
+      }));
+      // Given roles here since: nothing to put back
+      if (before.some((r) => r.system === system) || back.length === 0) {
+        return {
+          user: await tx.user.findUniqueOrThrow({
+            where: { id: userId },
+            select: MANAGED_USER_SELECT,
+          }),
+          alerts: [] as AdminAlert[],
+        };
+      }
+      const after = [...before, ...back];
+      await this.catalog.assertWithinLimit(after, system, tx);
+      // Spec 0013, AC-14a: giving the admin role back needs the actor's password again
+      if (holdsAdmin(back, system, admins)) {
+        await this.useAdminAction(tx, actor, dto.reauthToken);
+      }
+      await tx.userRoleAssignment.createMany({
+        data: back.map((r) => ({ userId, role: r.role, system: r.system })),
+      });
+      await this.events.record(
+        tx,
+        change(userId, actor, AccountEventType.ROLE_CHANGED, {
+          field: 'reactivated',
+          oldValue: null,
+          newValue: rolesKey(back),
+          system,
+        }),
+      );
+      return {
+        user: await tx.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: MANAGED_USER_SELECT,
+        }),
+        alerts: await this.adminRoleAlerts(userId, before, after, tx),
+      };
+    });
+
+    await this.alerts.send(actor.id, alerts);
+    return this.mapScopedUser(user, system);
+  }
+
+  /**
    * Who does what: a suite admin removes a person from every system in one step. All their
    * roles go (one ROLE_CHANGED per system), every session ends, and it always needs the suite
    * admin's password again (`ADMIN_ACTION`). The account itself stays, with no access anywhere.
@@ -2255,9 +2422,10 @@ export class AuthService {
         },
       });
       if (!existing) throw new NotFoundException('User not found');
-      if ((await this.admins.standing(userId, tx)).suiteAdmin) {
-        throw isSuiteAdmin();
-      }
+      const target = await this.admins.standing(userId, tx);
+      // Who does what: removing someone from every system is for admin accounts only now
+      assertSuiteMayAct(actor, target);
+      if (target.suiteAdmin) throw isSuiteAdmin();
       const before = existing.roles.map((r) => ({
         role: r.role,
         system: r.system,
@@ -2315,10 +2483,10 @@ export class AuthService {
       if (!actor.suite && actor.system !== null) {
         assertNotShared(existing.roles, actor.system);
       }
+      const target = await this.admins.standing(userId, tx);
+      assertSuiteMayAct(actor, target);
       // Spec 0013, AC-3: remove the suite admin row first
-      if ((await this.admins.standing(userId, tx)).suiteAdmin) {
-        throw isSuiteAdmin();
-      }
+      if (target.suiteAdmin) throw isSuiteAdmin();
       if (existing.isActive) {
         const admins = await this.catalog.adminRoles(tx);
         for (const system of adminSystems(existing.roles, admins)) {
@@ -2384,6 +2552,7 @@ export class AuthService {
         },
       });
       assertInScope(existing, actor.system);
+      assertSuiteMayAct(actor, await this.admins.standing(userId, tx));
       if (existing.deletedAt === null || existing.erasedAt !== null) {
         throw notRestorable();
       }
