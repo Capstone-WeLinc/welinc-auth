@@ -644,12 +644,14 @@ export class AuthService {
       },
     });
     if (result.kind === 'wrong') {
-      throw coded(
-        HttpStatus.BAD_REQUEST,
-        'WRONG_CODE',
-        'That temporary password is not right',
-        { attemptsLeft: result.attemptsLeft },
-      );
+      // `attemptsLeft` at the top, as WRONG_PASSWORD answers it (the mob contract)
+      throw new BadRequestException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'That temporary password is not right',
+        error: 'Bad Request',
+        code: 'WRONG_CODE',
+        attemptsLeft: result.attemptsLeft,
+      });
     }
     if (result.kind !== 'right') throw expired();
     const signedIn = await this.assertCanSignIn(user.id, meta);
