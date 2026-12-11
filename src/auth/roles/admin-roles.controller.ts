@@ -24,6 +24,7 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
+import { SystemType } from '@prisma/client';
 import type { Response } from 'express';
 import {
   ApiCookieRoute,
@@ -33,7 +34,7 @@ import {
 } from '../../openapi/decorators';
 import { ADMIN_SESSION, CSRF, VALIDATION } from '../../openapi/guard-errors';
 import { systemScope } from '../admin/admin-accounts.controller';
-import { notSuiteAdmin } from '../admin/admin-errors';
+import { notSystemAdmin } from '../admin/admin-errors';
 import {
   AdminSessionGuard,
   portalAdmin,
@@ -101,10 +102,11 @@ export class UpdateRoleDto {
   description?: string;
 }
 
-/** Creating, renaming and deleting roles is for suite admins only (umbrella security model). */
-function suiteActor(req: AdminRequest): RoleActor {
+/** Creating, renaming and deleting roles is for that system's own admin; a suite admin reads. */
+function systemActor(req: AdminRequest, system: SystemType): RoleActor {
+  const scope = systemScope(req, system);
+  if (scope.suite) throw notSystemAdmin();
   const caller = portalAdmin(req);
-  if (!caller.standing.suiteAdmin) throw notSuiteAdmin();
   return {
     id: caller.userId,
     name: caller.user.name,
@@ -136,7 +138,7 @@ export class AdminRolesController {
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, {
     400: ['UNKNOWN_ROLE', 'VALIDATION_FAILED'],
-    403: ['NOT_SUITE_ADMIN'],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_SYSTEM_ADMIN'],
     404: ['NOT_FOUND'],
     409: ['CUSTOM_ROLES_NOT_SUPPORTED', 'CUSTOM_ROLE_LIMIT', 'ROLE_NAME_TAKEN'],
   })
@@ -150,7 +152,7 @@ export class AdminRolesController {
   ) {
     res.setHeader('Cache-Control', 'no-store');
     const system = systemParam(raw);
-    return this.customRoles.create(suiteActor(req), system, {
+    return this.customRoles.create(systemActor(req, system), system, {
       name: dto.name,
       description: dto.description,
       from: dto.from,
@@ -160,7 +162,7 @@ export class AdminRolesController {
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, {
     400: ['BUILT_IN_ROLE', 'VALIDATION_FAILED'],
-    403: ['NOT_SUITE_ADMIN'],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_SYSTEM_ADMIN'],
     404: ['NOT_FOUND'],
     409: ['ROLE_NAME_TAKEN'],
   })
@@ -175,16 +177,21 @@ export class AdminRolesController {
   ) {
     res.setHeader('Cache-Control', 'no-store');
     const system = systemParam(raw);
-    return this.customRoles.update(suiteActor(req), system, roleParam(code), {
-      name: dto.name,
-      description: dto.description,
-    });
+    return this.customRoles.update(
+      systemActor(req, system),
+      system,
+      roleParam(code),
+      {
+        name: dto.name,
+        description: dto.description,
+      },
+    );
   }
 
   @ApiCookieRoute()
   @ApiErrorMap(ADMIN_SESSION, CSRF, {
     400: ['BUILT_IN_ROLE'],
-    403: ['NOT_SUITE_ADMIN'],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_SYSTEM_ADMIN'],
     404: ['NOT_FOUND'],
     409: ['ROLE_IN_USE'],
   })
@@ -198,7 +205,11 @@ export class AdminRolesController {
   ) {
     res.setHeader('Cache-Control', 'no-store');
     const system = systemParam(raw);
-    return this.customRoles.remove(suiteActor(req), system, roleParam(code));
+    return this.customRoles.remove(
+      systemActor(req, system),
+      system,
+      roleParam(code),
+    );
   }
 
   @ApiErrorMap(ADMIN_SESSION, {
@@ -213,7 +224,7 @@ export class AdminRolesController {
   ) {
     res.setHeader('Cache-Control', 'no-store');
     const scope = systemScope(req, systemParam(raw));
-    return this.roles.page(scope.system, scope.suite === true);
+    return this.roles.page(scope.system, scope.suite !== true);
   }
 
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, {
@@ -244,7 +255,7 @@ export class AdminRolesController {
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_SESSION, CSRF, {
     400: ['NOT_IN_SYSTEM', 'UNKNOWN_ROLE'],
-    403: ['NOT_ADMIN_OF_SYSTEM', 'REAUTH_REQUIRED'],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_SYSTEM_ADMIN', 'REAUTH_REQUIRED'],
     404: ['NOT_FOUND'],
     409: [
       'LAST_ADMIN',

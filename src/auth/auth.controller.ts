@@ -197,7 +197,7 @@ export class AuthController {
   @ApiUserToken()
   @ApiErrorMap(VALIDATION, SYSTEM_ADMIN, NOT_FOUND, {
     400: ['UNKNOWN_ROLE'],
-    403: ['REAUTH_REQUIRED', 'SUITE_ADMIN_SELF_ONLY', null],
+    403: ['NOT_SUITE_ADMIN', 'REAUTH_REQUIRED', 'SUITE_ADMIN_SELF_ONLY', null],
     409: [
       'EMAIL_TAKEN',
       'IS_SUITE_ADMIN',
@@ -221,6 +221,7 @@ export class AuthController {
   @SystemAdmin()
   @ApiUserToken()
   @ApiErrorMap(VALIDATION, SYSTEM_ADMIN, NOT_FOUND, {
+    403: ['NOT_SUITE_ADMIN'],
     409: ['IS_SUITE_ADMIN', 'LAST_ADMIN', null],
   })
   @Patch('users/:id/status')
@@ -269,7 +270,7 @@ export class AuthController {
   @SystemAdmin()
   @ApiUserToken()
   @ApiErrorMap(VALIDATION, SYSTEM_ADMIN, NOT_FOUND, {
-    403: ['REAUTH_REQUIRED'],
+    403: ['REAUTH_REQUIRED', 'SHARED_ACCOUNT'],
   })
   @Patch('users/:id/unlock')
   unlockUser(

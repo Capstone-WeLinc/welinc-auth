@@ -33,6 +33,11 @@ const vrmsAdmin = {
   system: SystemType.VRMS,
   sid: 'sid-admin',
 };
+/** A suite admin acting in VRMS (spec 0013, AC-17). */
+const vrmsSuite = { ...vrmsAdmin, suite: true };
+const codeOf = (error: unknown) =>
+  ((error as { getResponse(): unknown }).getResponse() as { code?: string })
+    .code;
 
 const role = (r: RoleCode, system: SystemType) => ({ role: r, system });
 const VRMS_MECHANIC = role('MECHANIC', SystemType.VRMS);
@@ -164,7 +169,7 @@ describe('welinc-auth system scoping', () => {
 
       for (const call of [
         () => service.updateUser(USER_ID, { name: 'X' }, vrmsAdmin),
-        () => service.updateUserStatus(USER_ID, { isActive: false }, vrmsAdmin),
+        () => service.updateUserStatus(USER_ID, { isActive: false }, vrmsSuite),
         () => service.unlockUser(USER_ID, vrmsAdmin),
         () => service.deleteUser(USER_ID, vrmsAdmin),
       ]) {
@@ -326,8 +331,47 @@ describe('welinc-auth system scoping', () => {
   });
 
   describe('updateUserStatus', () => {
+    // Who does what: the whole account's status is the suite admin's
+    it('refuses a system admin with NOT_SUITE_ADMIN, before any read', async () => {
+      const { service, db } = build();
+
+      const error = await service
+        .updateUserStatus(USER_ID, { isActive: false }, vrmsAdmin)
+        .catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('NOT_SUITE_ADMIN');
+      expect(db.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses a system admin activating through an edit too', async () => {
+      const { service, db } = build();
+      db.user.findUnique.mockResolvedValue({
+        id: USER_ID,
+        name: 'Pedro',
+        email: 'pedro@welinc.com',
+        isActive: false,
+        deletedAt: null,
+        roles: [VRMS_MECHANIC],
+      });
+      db.user.findFirst.mockResolvedValue({
+        id: USER_ID,
+        name: 'Pedro',
+        email: 'pedro@welinc.com',
+        isActive: false,
+        deletedAt: null,
+        roles: [VRMS_MECHANIC],
+      });
+
+      const error = await service
+        .updateUser(USER_ID, { isActive: true }, vrmsAdmin)
+        .catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('NOT_SUITE_ADMIN');
+      expect(db.user.update).not.toHaveBeenCalled();
+    });
+
     // covers: AC-28
-    it('lets a VRMS admin deactivate a shared account', async () => {
+    it('lets a suite admin deactivate a shared account', async () => {
       const { service, db } = build();
       db.user.findFirst.mockResolvedValue({
         isActive: true,
@@ -340,11 +384,119 @@ describe('welinc-auth system scoping', () => {
       const result = await service.updateUserStatus(
         USER_ID,
         { isActive: false },
-        vrmsAdmin,
+        vrmsSuite,
       );
 
       expect(db.user.update).toHaveBeenCalled();
       expect(result.otherSystems).toEqual([SystemType.BMS]);
+    });
+  });
+
+  describe('shared accounts: temporary password and unlock', () => {
+    const shared = {
+      id: USER_ID,
+      name: 'Pedro',
+      email: 'pedro@welinc.com',
+      isActive: true,
+      passwordSet: true,
+      // Locked a minute ago by the real clock, so the lock is still live
+      lockedAt: new Date(Date.now() - 60_000),
+      roles: [VRMS_MECHANIC, BMS_OPERATIONS],
+    };
+
+    it('refuses a system admin a new temporary password for a shared account', async () => {
+      const { service, db } = build();
+      db.user.findFirst.mockResolvedValue(shared);
+
+      const error = await service
+        .sendPasswordCode(USER_ID, vrmsAdmin)
+        .catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('SHARED_ACCOUNT');
+      expect((error as { getStatus(): number }).getStatus()).toBe(403);
+    });
+
+    it('refuses a system admin the unlock of a shared account, writing nothing', async () => {
+      const { service, db } = build();
+      db.user.findFirst.mockResolvedValue(shared);
+
+      const error = await service
+        .unlockUser(USER_ID, vrmsAdmin)
+        .catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('SHARED_ACCOUNT');
+      expect(db.user.update).not.toHaveBeenCalled();
+    });
+
+    it('lets a system admin unlock a person only their system uses', async () => {
+      const { service, db } = build();
+      db.user.findFirst.mockResolvedValue({
+        ...shared,
+        roles: [VRMS_MECHANIC],
+      });
+      db.user.update.mockResolvedValue(managedRow([VRMS_MECHANIC]));
+
+      await service.unlockUser(USER_ID, vrmsAdmin);
+
+      expect(db.user.update).toHaveBeenCalled();
+    });
+
+    it('lets a suite admin unlock a shared account', async () => {
+      const { service, db } = build();
+      db.user.findFirst.mockResolvedValue(shared);
+      db.user.update.mockResolvedValue(
+        managedRow([VRMS_MECHANIC, BMS_OPERATIONS]),
+      );
+
+      await service.unlockUser(USER_ID, vrmsSuite);
+
+      expect(db.user.update).toHaveBeenCalled();
+    });
+  });
+
+  describe('suite admins give no access and no roles', () => {
+    it('refuses create and attach with NOT_SYSTEM_ADMIN', async () => {
+      const { service, db } = build();
+
+      const error = await service
+        .createUser(
+          {
+            name: 'Pedro',
+            email: 'pedro@welinc.com',
+            roleAssignments: [VRMS_MECHANIC],
+            attachExisting: true,
+          },
+          vrmsSuite,
+        )
+        .catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('NOT_SYSTEM_ADMIN');
+      expect(db.user.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a role change with NOT_SYSTEM_ADMIN', async () => {
+      const { service, db } = build();
+      const row = {
+        id: USER_ID,
+        name: 'Pedro',
+        email: 'pedro@welinc.com',
+        isActive: true,
+        deletedAt: null,
+        roles: [VRMS_MECHANIC],
+      };
+      db.user.findUnique.mockResolvedValue(row);
+      db.user.findFirst.mockResolvedValue(row);
+
+      const error = await service
+        .updateUser(
+          USER_ID,
+          { roleAssignments: [role('ADMIN', SystemType.VRMS)] },
+          vrmsSuite,
+        )
+        .catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('NOT_SYSTEM_ADMIN');
+      expect(db.user.update).not.toHaveBeenCalled();
     });
   });
 

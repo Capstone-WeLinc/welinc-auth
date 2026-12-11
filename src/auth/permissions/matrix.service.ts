@@ -37,7 +37,7 @@ export type AdminMatrix = {
     lockedRoles: string[];
   }[];
   grants: Record<string, string[]>;
-  /** Only suite admins edit; a system admin reads (AC-27). */
+  /** Only that system's own admin edits; a suite admin reads (who does what). */
   canEdit: boolean;
 };
 

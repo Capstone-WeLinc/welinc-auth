@@ -82,25 +82,25 @@ async function refusal(run: () => unknown): Promise<HttpException> {
 }
 
 describe('AdminRolesController read routes (AC-17)', () => {
-  it('lets a suite admin read any system, with canEdit true and no store', async () => {
+  it('lets a suite admin read any system, with canEdit false and no store', async () => {
     const { controller, roles, res, headers } = setup();
     await controller.read(
       'vrms',
       request({ suiteAdmin: true, adminOf: [] }),
       res,
     );
-    expect(roles.page).toHaveBeenCalledWith('VRMS', true);
+    expect(roles.page).toHaveBeenCalledWith('VRMS', false);
     expect(headers['Cache-Control']).toBe('no-store');
   });
 
-  it('lets a system admin read their own system with canEdit false', async () => {
+  it('lets a system admin read their own system with canEdit true', async () => {
     const { controller, roles, res } = setup();
     await controller.read(
       'VRMS',
       request({ suiteAdmin: false, adminOf: ['VRMS'] }),
       res,
     );
-    expect(roles.page).toHaveBeenCalledWith('VRMS', false);
+    expect(roles.page).toHaveBeenCalledWith('VRMS', true);
   });
 
   it('refuses an admin of another system with 403 NOT_ADMIN_OF_SYSTEM', async () => {
@@ -170,12 +170,12 @@ describe('AdminRolesController custom role writes (child 0002)', () => {
   const suite = () => request({ suiteAdmin: true, adminOf: [] });
   const vrmsAdmin = () => request({ suiteAdmin: false, adminOf: ['VRMS'] });
 
-  it('creates for a suite admin, naming them as the actor', async () => {
+  it("creates for the system's own admin, naming them as the actor", async () => {
     const { controller, custom, res, headers } = setup();
     await controller.create(
       'vrms',
       { name: 'Tire specialist', from: 'MECHANIC' },
-      suite(),
+      vrmsAdmin(),
       res,
     );
     expect(custom.create).toHaveBeenCalledWith(
@@ -186,35 +186,49 @@ describe('AdminRolesController custom role writes (child 0002)', () => {
     expect(headers['Cache-Control']).toBe('no-store');
   });
 
-  it('refuses every write to a system admin with NOT_SUITE_ADMIN', async () => {
+  it('refuses every write to a suite admin with NOT_SYSTEM_ADMIN', async () => {
     const { controller, custom, res } = setup();
     const refusals = await Promise.all([
       refusal(() =>
         controller.create(
           'vrms',
           { name: 'Tire specialist', from: 'MECHANIC' },
-          vrmsAdmin(),
+          suite(),
           res,
         ),
       ),
       refusal(() =>
-        controller.update('vrms', 'C_X', { name: 'Y' }, vrmsAdmin(), res),
+        controller.update('vrms', 'C_X', { name: 'Y' }, suite(), res),
       ),
-      refusal(() => controller.remove('vrms', 'C_X', vrmsAdmin(), res)),
+      refusal(() => controller.remove('vrms', 'C_X', suite(), res)),
     ]);
     for (const error of refusals) {
       expect(error.getStatus()).toBe(HttpStatus.FORBIDDEN);
-      expect(error.getResponse()).toMatchObject({ code: 'NOT_SUITE_ADMIN' });
+      expect(error.getResponse()).toMatchObject({ code: 'NOT_SYSTEM_ADMIN' });
     }
     expect(custom.create).not.toHaveBeenCalled();
     expect(custom.update).not.toHaveBeenCalled();
     expect(custom.remove).not.toHaveBeenCalled();
   });
 
+  it('refuses the admin of another system with NOT_ADMIN_OF_SYSTEM', async () => {
+    const { controller, custom, res } = setup();
+    const error = await refusal(() =>
+      controller.remove(
+        'vrms',
+        'C_X',
+        request({ suiteAdmin: false, adminOf: ['BMS'] }),
+        res,
+      ),
+    );
+    expect(error.getResponse()).toMatchObject({ code: 'NOT_ADMIN_OF_SYSTEM' });
+    expect(custom.remove).not.toHaveBeenCalled();
+  });
+
   it('answers 404 for a code that could never be a role', async () => {
     const { controller, res } = setup();
     const error = await refusal(() =>
-      controller.remove('vrms', 'not a code', suite(), res),
+      controller.remove('vrms', 'not a code', vrmsAdmin(), res),
     );
     expect(error.getStatus()).toBe(HttpStatus.NOT_FOUND);
   });

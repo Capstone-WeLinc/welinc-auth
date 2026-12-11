@@ -953,7 +953,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_AN_ADMIN` or `NOT_SUITE_ADMIN`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN` or `NOT_SYSTEM_ADMIN`",
             "content": {
               "application/json": {
                 "schema": {
@@ -969,8 +969,9 @@
                             "ACCOUNT_LOCKED",
                             "ADMIN_CODE_REQUIRED",
                             "CSRF_REJECTED",
+                            "NOT_ADMIN_OF_SYSTEM",
                             "NOT_AN_ADMIN",
-                            "NOT_SUITE_ADMIN"
+                            "NOT_SYSTEM_ADMIN"
                           ]
                         }
                       },
@@ -1474,7 +1475,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_AN_ADMIN` or `NOT_SUITE_ADMIN`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN` or `NOT_SYSTEM_ADMIN`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1490,8 +1491,9 @@
                             "ACCOUNT_LOCKED",
                             "ADMIN_CODE_REQUIRED",
                             "CSRF_REJECTED",
+                            "NOT_ADMIN_OF_SYSTEM",
                             "NOT_AN_ADMIN",
-                            "NOT_SUITE_ADMIN"
+                            "NOT_SYSTEM_ADMIN"
                           ]
                         }
                       },
@@ -1652,7 +1654,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_AN_ADMIN` or `NOT_SUITE_ADMIN`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN` or `NOT_SYSTEM_ADMIN`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1668,8 +1670,9 @@
                             "ACCOUNT_LOCKED",
                             "ADMIN_CODE_REQUIRED",
                             "CSRF_REJECTED",
+                            "NOT_ADMIN_OF_SYSTEM",
                             "NOT_AN_ADMIN",
-                            "NOT_SUITE_ADMIN"
+                            "NOT_SYSTEM_ADMIN"
                           ]
                         }
                       },
@@ -1841,7 +1844,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_AN_ADMIN` or `NOT_SUITE_ADMIN`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN` or `NOT_SYSTEM_ADMIN`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1857,8 +1860,9 @@
                             "ACCOUNT_LOCKED",
                             "ADMIN_CODE_REQUIRED",
                             "CSRF_REJECTED",
+                            "NOT_ADMIN_OF_SYSTEM",
                             "NOT_AN_ADMIN",
-                            "NOT_SUITE_ADMIN"
+                            "NOT_SYSTEM_ADMIN"
                           ]
                         }
                       },
@@ -2169,7 +2173,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN` or `REAUTH_REQUIRED`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN`, `NOT_SYSTEM_ADMIN` or `REAUTH_REQUIRED`",
             "content": {
               "application/json": {
                 "schema": {
@@ -2187,6 +2191,7 @@
                             "CSRF_REJECTED",
                             "NOT_ADMIN_OF_SYSTEM",
                             "NOT_AN_ADMIN",
+                            "NOT_SYSTEM_ADMIN",
                             "REAUTH_REQUIRED"
                           ]
                         }
@@ -3314,7 +3319,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN`, `REAUTH_REQUIRED` or no `code`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN`, `NOT_SYSTEM_ADMIN`, `REAUTH_REQUIRED` or no `code`",
             "content": {
               "application/json": {
                 "schema": {
@@ -3332,6 +3337,7 @@
                             "CSRF_REJECTED",
                             "NOT_ADMIN_OF_SYSTEM",
                             "NOT_AN_ADMIN",
+                            "NOT_SYSTEM_ADMIN",
                             "REAUTH_REQUIRED"
                           ]
                         }
@@ -3757,7 +3763,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN`, `REAUTH_REQUIRED`, `SUITE_ADMIN_SELF_ONLY` or no `code`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN`, `NOT_SUITE_ADMIN`, `NOT_SYSTEM_ADMIN`, `REAUTH_REQUIRED`, `SUITE_ADMIN_SELF_ONLY` or no `code`",
             "content": {
               "application/json": {
                 "schema": {
@@ -3775,6 +3781,8 @@
                             "CSRF_REJECTED",
                             "NOT_ADMIN_OF_SYSTEM",
                             "NOT_AN_ADMIN",
+                            "NOT_SUITE_ADMIN",
+                            "NOT_SYSTEM_ADMIN",
                             "REAUTH_REQUIRED",
                             "SUITE_ADMIN_SELF_ONLY"
                           ]
@@ -4104,6 +4112,154 @@
         ]
       }
     },
+    "/auth/admin/users/{id}/remove-access": {
+      "post": {
+        "description": "Called by a web app with its cookie. A request sent from this docs page is refused by the Origin check (403 `CSRF_REJECTED`), so try it from the portal instead.",
+        "operationId": "AdminAccountsController_removeAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminReauthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": "no `code`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodedError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`NOT_SIGNED_IN`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_SIGNED_IN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_AN_ADMIN`, `NOT_SUITE_ADMIN` or `REAUTH_REQUIRED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "ACCOUNT_LOCKED",
+                            "ADMIN_CODE_REQUIRED",
+                            "CSRF_REJECTED",
+                            "NOT_AN_ADMIN",
+                            "NOT_SUITE_ADMIN",
+                            "REAUTH_REQUIRED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no `code`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodedError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`IS_SUITE_ADMIN`, `LAST_ADMIN` or `SELF_ROLE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CodedError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "IS_SUITE_ADMIN",
+                            "LAST_ADMIN",
+                            "SELF_ROLE"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ssoCookie": []
+          }
+        ],
+        "summary": "Who does what: a suite admin removes a person from every system at once (roles, sessions),\nalways with their password again. 403 `NOT_SUITE_ADMIN` for anyone else.",
+        "tags": [
+          "Portal Admin Accounts"
+        ]
+      }
+    },
     "/auth/admin/users/{id}/reset-code": {
       "post": {
         "description": "Called by a web app with its cookie. A request sent from this docs page is refused by the Origin check (403 `CSRF_REJECTED`), so try it from the portal instead.",
@@ -4170,7 +4326,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN` or `REAUTH_REQUIRED`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN`, `REAUTH_REQUIRED` or `SHARED_ACCOUNT`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4188,7 +4344,8 @@
                             "CSRF_REJECTED",
                             "NOT_ADMIN_OF_SYSTEM",
                             "NOT_AN_ADMIN",
-                            "REAUTH_REQUIRED"
+                            "REAUTH_REQUIRED",
+                            "SHARED_ACCOUNT"
                           ]
                         }
                       },
@@ -4773,7 +4930,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM` or `NOT_AN_ADMIN`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN` or `NOT_SUITE_ADMIN`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4790,7 +4947,8 @@
                             "ADMIN_CODE_REQUIRED",
                             "CSRF_REJECTED",
                             "NOT_ADMIN_OF_SYSTEM",
-                            "NOT_AN_ADMIN"
+                            "NOT_AN_ADMIN",
+                            "NOT_SUITE_ADMIN"
                           ]
                         }
                       },
@@ -4922,7 +5080,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN` or `REAUTH_REQUIRED`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `CSRF_REJECTED`, `NOT_ADMIN_OF_SYSTEM`, `NOT_AN_ADMIN`, `REAUTH_REQUIRED` or `SHARED_ACCOUNT`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4940,7 +5098,8 @@
                             "CSRF_REJECTED",
                             "NOT_ADMIN_OF_SYSTEM",
                             "NOT_AN_ADMIN",
-                            "REAUTH_REQUIRED"
+                            "REAUTH_REQUIRED",
+                            "SHARED_ACCOUNT"
                           ]
                         }
                       },
@@ -10448,7 +10607,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `REAUTH_REQUIRED`, `SUITE_ADMIN_SELF_ONLY`, `WRONG_AUDIENCE`, `WRONG_TOKEN_USE` or no `code`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `NOT_SUITE_ADMIN`, `REAUTH_REQUIRED`, `SUITE_ADMIN_SELF_ONLY`, `WRONG_AUDIENCE`, `WRONG_TOKEN_USE` or no `code`",
             "content": {
               "application/json": {
                 "schema": {
@@ -10463,6 +10622,7 @@
                           "enum": [
                             "ACCOUNT_LOCKED",
                             "ADMIN_CODE_REQUIRED",
+                            "NOT_SUITE_ADMIN",
                             "REAUTH_REQUIRED",
                             "SUITE_ADMIN_SELF_ONLY",
                             "WRONG_AUDIENCE",
@@ -11065,7 +11225,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `WRONG_AUDIENCE`, `WRONG_TOKEN_USE` or no `code`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `NOT_SUITE_ADMIN`, `WRONG_AUDIENCE`, `WRONG_TOKEN_USE` or no `code`",
             "content": {
               "application/json": {
                 "schema": {
@@ -11080,6 +11240,7 @@
                           "enum": [
                             "ACCOUNT_LOCKED",
                             "ADMIN_CODE_REQUIRED",
+                            "NOT_SUITE_ADMIN",
                             "WRONG_AUDIENCE",
                             "WRONG_TOKEN_USE"
                           ]
@@ -11207,7 +11368,7 @@
             }
           },
           "403": {
-            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `REAUTH_REQUIRED`, `WRONG_AUDIENCE`, `WRONG_TOKEN_USE` or no `code`",
+            "description": "`ACCOUNT_LOCKED`, `ADMIN_CODE_REQUIRED`, `REAUTH_REQUIRED`, `SHARED_ACCOUNT`, `WRONG_AUDIENCE`, `WRONG_TOKEN_USE` or no `code`",
             "content": {
               "application/json": {
                 "schema": {
@@ -11223,6 +11384,7 @@
                             "ACCOUNT_LOCKED",
                             "ADMIN_CODE_REQUIRED",
                             "REAUTH_REQUIRED",
+                            "SHARED_ACCOUNT",
                             "WRONG_AUDIENCE",
                             "WRONG_TOKEN_USE"
                           ]
@@ -11612,6 +11774,15 @@
               "BMS"
             ],
             "type": "string"
+          }
+        }
+      },
+      "AdminReauthDto": {
+        "type": "object",
+        "properties": {
+          "reauthToken": {
+            "type": "string",
+            "maxLength": 200
           }
         }
       },
