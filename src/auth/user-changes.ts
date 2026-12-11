@@ -23,6 +23,17 @@ export function rolesKey(roles: RoleAssignment[]): string {
     .join(',');
 }
 
+/** `rolesKey` of one system's roles other than its admin role (the admin role has its own alert lines). */
+export function otherRolesKey(
+  roles: RoleAssignment[],
+  system: SystemType,
+  admins: AdminRoles,
+): string {
+  return rolesKey(
+    roles.filter((r) => r.system === system && admins.get(system) !== r.role),
+  );
+}
+
 /** The reverse of `rolesKey`: `ADMIN@VRMS,MECHANIC@VMMS` back to assignments. */
 export function parseRolesKey(key: string): RoleAssignment[] {
   return key

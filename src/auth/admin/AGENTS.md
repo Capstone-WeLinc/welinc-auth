@@ -16,7 +16,7 @@ The portal's admin API from suite spec 0013: suite admins, system admins, the ad
 | `suite-admin.controller.ts`, `suite-admins.service.ts` | Suite admin list, add and remove; `GET report` |
 | `temporary-grants.service.ts` | What is left of temporary access: `endInTx`, `endAllInTx` (a suite admin removed) and the minute sweep that ends every grant still live. Nothing starts a grant any more; the table stays until a migration drops it |
 | `admin-recovery.service.ts` | The `npm run admin:recover` logic (`scripts/admin-recover.ts`), `lockSuiteAdmins`, `reasonProblem` |
-| `admin-alerts.service.ts`, `admin-alert-emails.ts` | Alert emails to active suite admins plus active admins of the systems concerned |
+| `admin-alerts.service.ts`, `admin-alert-emails.ts` | Alert emails after commit: a line about a person goes to the active admins of that person's systems (or the systems the line names), the actor included; suite admins get it only when the person is an admin account. A matrix line goes to that system's admins and suite admins |
 | `admin-report.service.ts` | The suite admin landing report (0013 AC-19) |
 | `account-sessions.service.ts` | An admin's view and end of one person's sessions |
 | `admin.dto.ts` | Request DTOs for the section |

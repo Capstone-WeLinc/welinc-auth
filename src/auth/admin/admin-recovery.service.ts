@@ -272,7 +272,6 @@ export class AdminRecoveryService {
       {
         kind: 'ADMIN_RECOVERY',
         targetId: result.userId,
-        systems: 'ALL',
         reason,
       },
     ]);

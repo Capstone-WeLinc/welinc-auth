@@ -170,7 +170,6 @@ export class SuiteAdminsService {
       {
         kind: 'SUITE_ADMIN_ADDED',
         targetId: row.user.id,
-        systems: 'ALL',
         reason,
       },
     ]);
@@ -223,7 +222,6 @@ export class SuiteAdminsService {
       {
         kind: 'SUITE_ADMIN_REMOVED',
         targetId: userId,
-        systems: 'ALL',
         reason,
         notifyTarget: true,
       },

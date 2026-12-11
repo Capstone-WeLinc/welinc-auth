@@ -30,6 +30,8 @@ import { AuthService } from './auth.service';
 import { AccountEventsService } from './events/account-events.service';
 import { PasswordCheckService } from './reauth/password-check.service';
 import { noGeo } from './testing/geo.fake';
+import { SignInFailReason } from './events/event-types';
+import { NO_META } from './events/request-meta';
 import { SessionService } from './sessions/session.service';
 
 // VRMS spec 0009: admin safety guards (AC-19), the change record (AC-20, AC-21).
@@ -82,6 +84,7 @@ function build(env: Record<string, string | undefined> = {}) {
     },
     accountEvent: { create: fn(), createMany: fn(), findMany: fn() },
     accountDeletionRequest: { updateMany: fn() },
+    userRoleAssignment: { deleteMany: fn(), createMany: fn() },
     $queryRaw: fn(),
     $transaction: fn(),
   };
@@ -144,6 +147,7 @@ function build(env: Record<string, string | undefined> = {}) {
     }),
   );
   codes.liveCode.mockResolvedValue(null);
+  const alerts = fakeAdminAlerts();
   const service = new AuthService(
     db as unknown as PrismaService,
     {} as TokenService,
@@ -158,9 +162,18 @@ function build(env: Record<string, string | undefined> = {}) {
       new AccountEventsService(db as unknown as PrismaService, noGeo),
     ),
     fakeAdminStanding(),
-    fakeAdminAlerts(),
+    alerts,
   );
-  return { service, db, sendMail, sessions, endAllForUser, codes, codeRow };
+  return {
+    service,
+    db,
+    sendMail,
+    sessions,
+    endAllForUser,
+    codes,
+    codeRow,
+    alerts,
+  };
 }
 
 /**
@@ -947,6 +960,200 @@ describe('AuthService admin writes', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(db.user.create).not.toHaveBeenCalled();
     });
+  });
+});
+
+// The admin model: every event about a person alerts that person's system admins, whatever the
+// person's standing; AdminAlertsService picks the recipients (admin-alerts.service.spec.ts).
+describe('AuthService alert lines (admin model)', () => {
+  const plain = {
+    id: USER_ID,
+    name: 'Pedro',
+    email: 'pedro@welinc.com',
+    passwordSet: true,
+    isActive: true,
+    deletedAt: null,
+    roles: VRMS_MECHANIC,
+  };
+  const lines = (alerts: ReturnType<typeof build>['alerts']) =>
+    alerts.sent.flatMap(([, list]) => list);
+
+  it('unlocking a plain person alerts ADMIN_UNLOCKED for their systems', async () => {
+    const { service, db, alerts } = build();
+    db.user.findFirst.mockResolvedValue({
+      lockedAt: new Date(),
+      roles: VRMS_MECHANIC,
+    });
+    db.user.update.mockResolvedValue(managedRow());
+
+    await service.unlockUser(USER_ID, actor);
+
+    expect(alerts.sent).toEqual([
+      [ADMIN_ID, [{ kind: 'ADMIN_UNLOCKED', targetId: USER_ID }]],
+    ]);
+  });
+
+  it('an unlock that changes nothing alerts nothing', async () => {
+    const { service, db, alerts } = build();
+    db.user.findFirst.mockResolvedValue({
+      lockedAt: null,
+      roles: VRMS_MECHANIC,
+    });
+    db.user.findUniqueOrThrow.mockResolvedValue(managedRow());
+
+    await service.unlockUser(USER_ID, actor);
+
+    expect(lines(alerts)).toEqual([]);
+  });
+
+  it('deactivating and reactivating a whole account alerts DEACTIVATED and REACTIVATED', async () => {
+    const off = build();
+    off.db.user.findFirst.mockResolvedValue({
+      isActive: true,
+      roles: VRMS_MECHANIC,
+    });
+    off.db.user.update.mockResolvedValue(managedRow({ isActive: false }));
+    await off.service.updateUserStatus(USER_ID, { isActive: false }, actor);
+    expect(lines(off.alerts)).toEqual([
+      { kind: 'DEACTIVATED', targetId: USER_ID },
+    ]);
+
+    const on = build();
+    on.db.user.findFirst.mockResolvedValue({
+      isActive: false,
+      roles: VRMS_MECHANIC,
+    });
+    on.db.user.update.mockResolvedValue(managedRow());
+    await on.service.updateUserStatus(USER_ID, { isActive: true }, actor);
+    expect(lines(on.alerts)).toEqual([
+      { kind: 'REACTIVATED', targetId: USER_ID },
+    ]);
+  });
+
+  it('a status that is already set alerts nothing', async () => {
+    const { service, db, alerts } = build();
+    db.user.findFirst.mockResolvedValue({
+      isActive: true,
+      roles: VRMS_MECHANIC,
+    });
+    db.user.findUniqueOrThrow.mockResolvedValue(managedRow());
+
+    await service.updateUserStatus(USER_ID, { isActive: true }, actor);
+
+    expect(lines(alerts)).toEqual([]);
+  });
+
+  it('a shared person switched off in one system alerts only that system', async () => {
+    const { service, db, alerts } = build();
+    db.user.findFirst.mockResolvedValue({
+      isActive: true,
+      roles: [...VRMS_MECHANIC, { role: 'MECHANIC', system: SystemType.VMMS }],
+    });
+    db.user.findUniqueOrThrow.mockResolvedValue(managedRow());
+
+    await service.updateUserStatus(USER_ID, { isActive: false }, actor);
+
+    expect(lines(alerts)).toEqual([
+      {
+        kind: 'SYSTEM_ACCESS_OFF',
+        targetId: USER_ID,
+        systems: [SystemType.VRMS],
+        roleSystem: SystemType.VRMS,
+      },
+    ]);
+  });
+
+  it('an email edit on a plain person alerts ADMIN_EMAIL_CHANGED', async () => {
+    const { service, db, alerts } = build();
+    db.user.findUnique.mockResolvedValue(plain);
+    db.user.update.mockResolvedValue(managedRow());
+
+    await service.updateUser(USER_ID, { email: 'pedro.new@welinc.com' }, actor);
+
+    expect(lines(alerts)).toEqual([
+      { kind: 'ADMIN_EMAIL_CHANGED', targetId: USER_ID },
+    ]);
+  });
+
+  it('a role edit between other roles alerts ROLES_CHANGED for that system', async () => {
+    const { service, db, alerts } = build();
+    db.user.findUnique.mockResolvedValue(plain);
+    db.user.update.mockResolvedValue(managedRow());
+
+    await service.updateUser(
+      USER_ID,
+      {
+        roleAssignments: [{ role: 'CHIEF_MECHANIC', system: SystemType.VRMS }],
+      },
+      actor,
+    );
+
+    expect(lines(alerts)).toEqual([
+      {
+        kind: 'ROLES_CHANGED',
+        targetId: USER_ID,
+        systems: [SystemType.VRMS],
+        roleSystem: SystemType.VRMS,
+      },
+    ]);
+  });
+
+  it('a name only edit alerts nothing', async () => {
+    const { service, db, alerts } = build();
+    db.user.findUnique.mockResolvedValue(plain);
+    db.user.update.mockResolvedValue(managedRow());
+
+    await service.updateUser(USER_ID, { name: 'Pedro Cruz' }, actor);
+
+    expect(lines(alerts)).toEqual([]);
+  });
+
+  it('a system admin making an account alerts ACCOUNT_CREATED for their system', async () => {
+    const { service, db, alerts } = build();
+    db.user.create.mockResolvedValue(managedRow());
+
+    await service.createUser(
+      {
+        name: 'Pedro',
+        email: 'pedro@welinc.com',
+        roleAssignments: VRMS_MECHANIC,
+      },
+      actor,
+    );
+
+    expect(lines(alerts)).toEqual([
+      {
+        kind: 'ACCOUNT_CREATED',
+        targetId: USER_ID,
+        systems: [SystemType.VRMS],
+        roleSystem: SystemType.VRMS,
+      },
+    ]);
+  });
+
+  it('the fifth wrong password alerts LOCKED_OUT with no actor', async () => {
+    const { service, db, alerts } = build();
+    db.$queryRaw.mockResolvedValue([{ attempts: 5, locked: true }]);
+
+    const result = await service.recordFail(
+      USER_ID,
+      SignInFailReason.WRONG_PASSWORD,
+      NO_META,
+    );
+
+    expect(result).toEqual({ locked: true, attemptsLeft: 0 });
+    expect(alerts.sent).toEqual([
+      [null, [{ kind: 'LOCKED_OUT', targetId: USER_ID }]],
+    ]);
+  });
+
+  it('a wrong password before the lock alerts nothing', async () => {
+    const { service, db, alerts } = build();
+    db.$queryRaw.mockResolvedValue([{ attempts: 2, locked: false }]);
+
+    await service.recordFail(USER_ID, SignInFailReason.WRONG_PASSWORD, NO_META);
+
+    expect(lines(alerts)).toEqual([]);
   });
 });
 

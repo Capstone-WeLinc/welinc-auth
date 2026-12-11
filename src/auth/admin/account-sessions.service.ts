@@ -15,11 +15,7 @@ import {
   type AdminCaller,
 } from '../user-scope';
 import { AdminAlertsService } from './admin-alerts.service';
-import {
-  AdminStandingService,
-  alertSystemsOf,
-  isAdmin,
-} from './admin-standing.service';
+import { AdminStandingService, isAdmin } from './admin-standing.service';
 
 /** Admins end their own sessions through logout or Signed in devices, not the admin route. */
 export const SELF_END_ALL =
@@ -63,7 +59,7 @@ export class AccountSessionsService {
     actor: AdminCaller,
     reauthToken: unknown,
   ): Promise<number> {
-    const { ended, target } = await this.prisma.$transaction(async (tx) => {
+    const { ended } = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({
         where: { id: userId },
         select: {
@@ -96,17 +92,11 @@ export class AccountSessionsService {
           newValue: String(count),
         }),
       );
-      return { ended: count, target: standing };
+      return { ended: count };
     });
-    if (isAdmin(target)) {
-      await this.alerts.send(actor.id, [
-        {
-          kind: 'ADMIN_SESSIONS_ENDED',
-          targetId: userId,
-          systems: alertSystemsOf(target),
-        },
-      ]);
-    }
+    await this.alerts.send(actor.id, [
+      { kind: 'ADMIN_SESSIONS_ENDED', targetId: userId },
+    ]);
     return ended;
   }
 }

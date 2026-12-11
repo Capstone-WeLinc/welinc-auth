@@ -41,11 +41,7 @@ import {
   AdminAlertsService,
   type AdminAlert,
 } from './admin/admin-alerts.service';
-import {
-  AdminStandingService,
-  alertSystemsOf,
-  isAdmin,
-} from './admin/admin-standing.service';
+import { AdminStandingService, isAdmin } from './admin/admin-standing.service';
 import {
   isSuiteAdmin,
   isSuiteAdminNoRolesError,
@@ -131,6 +127,7 @@ import {
   lockAccount,
   parseRolesKey,
   roleChanges,
+  otherRolesKey,
   rolesKey,
 } from './user-changes';
 import type { EventInput } from './events/account-events.service';
@@ -747,7 +744,7 @@ export class AuthService {
       };
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const [row] = await tx.$queryRaw<{ attempts: number; locked: boolean }[]>(
         countWrongPassword(userId),
       );
@@ -763,12 +760,17 @@ export class AuthService {
           clientId: extra.clientId ?? null,
           meta,
         });
-        return { locked: true, attemptsLeft: 0 };
+        return { locked: true, attemptsLeft: 0, lockedNow: true };
       }
       const attemptsLeft = Math.max(0, MAX_FAILED_ATTEMPTS - row.attempts);
       await fail(tx, reason, attemptsLeft);
       return { locked: false, attemptsLeft };
     });
+    // The admin model: the person's system admins hear about a lockout (no actor: automatic)
+    if ('lockedNow' in result) {
+      await this.alerts.send(null, [{ kind: 'LOCKED_OUT', targetId: userId }]);
+    }
+    return { locked: result.locked, attemptsLeft: result.attemptsLeft };
   }
 
   /**
@@ -850,7 +852,8 @@ export class AuthService {
   /**
    * Spec 0013, AC-13, AC-14c: the alerts for roles given on create, attach or edit. An admin
    * role is `ADMIN_ROLE_ADDED` for anyone; when a suite admin acts, every other role given is
-   * `SUITE_ROLE_GIVEN` and a new account is `SUITE_ACCOUNT_CREATED`.
+   * `SUITE_ROLE_GIVEN` and a new account is `SUITE_ACCOUNT_CREATED`; when a system admin acts,
+   * a new account is `ACCOUNT_CREATED` and an existing one given access is `ACCESS_GIVEN`.
    */
   private grantAlerts(
     userId: string,
@@ -858,11 +861,16 @@ export class AuthService {
     added: RoleAssignment[],
     admins: AdminRoles,
     created: boolean,
+    attached = false,
   ): AdminAlert[] {
     const alerts: AdminAlert[] = [];
-    if (actor.suite && created) {
+    if (created || (attached && !actor.suite)) {
       alerts.push({
-        kind: 'SUITE_ACCOUNT_CREATED',
+        kind: actor.suite
+          ? 'SUITE_ACCOUNT_CREATED'
+          : created
+            ? 'ACCOUNT_CREATED'
+            : 'ACCESS_GIVEN',
         targetId: userId,
         systems: [actor.system],
         roleSystem: actor.system,
@@ -1004,14 +1012,26 @@ export class AuthService {
             data: { userId: move.id, system, role },
           });
           events.push(...roleChanges(move.id, actor, move.before, move.after));
-          roleAlerts.push(
-            ...(await this.adminRoleAlerts(
-              move.id,
-              move.before,
-              move.after,
-              tx,
-            )),
+          const adminLines = await this.adminRoleAlerts(
+            move.id,
+            move.before,
+            move.after,
+            tx,
           );
+          roleAlerts.push(...adminLines);
+          // An admin role line already says what changed in this system
+          if (
+            adminLines.length === 0 &&
+            otherRolesKey(move.before, system, admins) !==
+              otherRolesKey(move.after, system, admins)
+          ) {
+            roleAlerts.push({
+              kind: 'ROLES_CHANGED',
+              targetId: move.id,
+              systems: [system],
+              roleSystem: system,
+            });
+          }
         }
         await this.events.recordMany(tx, events);
         return {
@@ -1063,15 +1083,9 @@ export class AuthService {
         tx,
         change(userId, actor, AccountEventType.UNLOCKED),
       );
-      const unlockAlerts: AdminAlert[] = isAdmin(target)
-        ? [
-            {
-              kind: 'ADMIN_UNLOCKED',
-              targetId: userId,
-              systems: alertSystemsOf(target),
-            },
-          ]
-        : [];
+      const unlockAlerts: AdminAlert[] = [
+        { kind: 'ADMIN_UNLOCKED', targetId: userId },
+      ];
       return { user: updated, alerts: unlockAlerts };
     });
 
@@ -1125,15 +1139,9 @@ export class AuthService {
     if (result.kind === 'limited') {
       throw new CodeSendLimitError(result.retryAfter);
     }
-    if (isAdmin(target)) {
-      await this.alerts.send(actor.id, [
-        {
-          kind: 'ADMIN_CODE_SENT',
-          targetId: userId,
-          systems: alertSystemsOf(target),
-        },
-      ]);
-    }
+    await this.alerts.send(actor.id, [
+      { kind: 'ADMIN_CODE_SENT', targetId: userId },
+    ]);
   }
 
   /**
@@ -1871,6 +1879,7 @@ export class AuthService {
         roleAssignments,
         await this.catalog.adminRoles(),
         false,
+        true,
       ),
     );
     return this.mapScopedUser(user, actor.system);
@@ -2076,12 +2085,30 @@ export class AuthService {
                   (a) => a.kind === 'SUITE_ROLE_GIVEN',
                 )
               : []),
-            ...(emailOnAdmin
+            ...(areRolesChanging &&
+            !actor.suite &&
+            !roleAlerts.some((a) => a.roleSystem === actor.system) &&
+            otherRolesKey(existingUser.roles, actor.system, admins) !==
+              otherRolesKey(roleAssignments, actor.system, admins)
               ? [
                   {
-                    kind: 'ADMIN_EMAIL_CHANGED' as const,
+                    kind: 'ROLES_CHANGED' as const,
                     targetId: userId,
-                    systems: alertSystemsOf(target),
+                    systems: [actor.system],
+                    roleSystem: actor.system,
+                  },
+                ]
+              : []),
+            ...(isEmailChanging
+              ? [{ kind: 'ADMIN_EMAIL_CHANGED' as const, targetId: userId }]
+              : []),
+            ...(isActiveChanging
+              ? [
+                  {
+                    kind: dto.isActive
+                      ? ('REACTIVATED' as const)
+                      : ('DEACTIVATED' as const),
+                    targetId: userId,
                   },
                 ]
               : []),
@@ -2226,6 +2253,7 @@ export class AuthService {
       if (perSystem) return perSystem;
     }
 
+    let changed = false;
     const user = await this.prisma.$transaction(async (tx) => {
       // The account row before any admin role rows (spec 0004, AC-13 lock order)
       await lockAccount(tx, userId);
@@ -2261,6 +2289,7 @@ export class AuthService {
         data: { isActive: dto.isActive },
         select: MANAGED_USER_SELECT,
       });
+      changed = true;
       await this.events.record(
         tx,
         change(
@@ -2283,6 +2312,14 @@ export class AuthService {
       return updated;
     });
 
+    if (changed) {
+      await this.alerts.send(actor.id, [
+        {
+          kind: dto.isActive ? 'REACTIVATED' : 'DEACTIVATED',
+          targetId: userId,
+        },
+      ]);
+    }
     return this.mapScopedUser(user, actor.system);
   }
 
@@ -2352,12 +2389,20 @@ export class AuthService {
             where: { id: userId },
             select: MANAGED_USER_SELECT,
           }),
-          alerts: await this.adminRoleAlerts(
-            userId,
-            taken.concat(kept),
-            kept,
-            tx,
-          ),
+          alerts: [
+            ...(await this.adminRoleAlerts(
+              userId,
+              taken.concat(kept),
+              kept,
+              tx,
+            )),
+            {
+              kind: 'SYSTEM_ACCESS_OFF',
+              targetId: userId,
+              systems: [system],
+              roleSystem: system,
+            },
+          ] as AdminAlert[],
         };
       }
 
@@ -2421,7 +2466,15 @@ export class AuthService {
           where: { id: userId },
           select: MANAGED_USER_SELECT,
         }),
-        alerts: await this.adminRoleAlerts(userId, before, after, tx),
+        alerts: [
+          ...(await this.adminRoleAlerts(userId, before, after, tx)),
+          {
+            kind: 'SYSTEM_ACCESS_ON',
+            targetId: userId,
+            systems: [system],
+            roleSystem: system,
+          },
+        ] as AdminAlert[],
       };
     });
 
@@ -2485,7 +2538,15 @@ export class AuthService {
       );
       return {
         systems: removed,
-        alerts: await this.adminRoleAlerts(userId, before, [], tx),
+        alerts: [
+          ...(await this.adminRoleAlerts(userId, before, [], tx)),
+          ...removed.map((system): AdminAlert => ({
+            kind: 'ACCESS_REMOVED',
+            targetId: userId,
+            systems: [system],
+            roleSystem: system,
+          })),
+        ],
       };
     });
 
@@ -2623,7 +2684,10 @@ export class AuthService {
       // Spec 0013, AC-13: a restored admin holds their admin role again
       return {
         user: updated,
-        alerts: await this.adminRoleAlerts(userId, [], kept, tx),
+        alerts: [
+          ...(await this.adminRoleAlerts(userId, [], kept, tx)),
+          { kind: 'RESTORED' as const, targetId: userId },
+        ],
       };
     });
     await this.alerts.send(actor.id, alerts);
@@ -2706,13 +2770,9 @@ export class AuthService {
       if (admin) throw new CodeSendLimitError(result.retryAfter);
       return { message: FORGOT_PASSWORD_MESSAGE };
     }
-    if (admin && onAdmin && target) {
+    if (admin) {
       await this.alerts.send(admin.id, [
-        {
-          kind: 'ADMIN_CODE_SENT',
-          targetId: user.id,
-          systems: alertSystemsOf(target),
-        },
+        { kind: 'ADMIN_CODE_SENT', targetId: user.id },
       ]);
     }
     return { message: FORGOT_PASSWORD_MESSAGE };
