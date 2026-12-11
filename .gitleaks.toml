@@ -7,3 +7,8 @@ useDefault = true
 description = "The CircleCI badge link from the NestJS starter README; its token is NestJS's own public badge token"
 regexTarget = "line"
 regexes = ['''\[circleci-image\]: https://img\.shields\.io/circleci/build/github/nestjs/nest/''']
+
+[[allowlists]]
+description = "The example temporary password used in tests and docs (K7PM-RX4Q-9TDA); it is never a real one"
+regexTarget = "line"
+regexes = ['''K7PM-RX4Q-9TDA''']
