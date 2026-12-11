@@ -25,10 +25,6 @@ import { SessionService } from '../sessions/session.service';
 import { codeNotRequired } from './admin-errors';
 import { DeletionService } from '../deletion/deletion.service';
 import {
-  TemporaryGrantsService,
-  type GrantView,
-} from './temporary-grants.service';
-import {
   AdminRoute,
   AdminSessionGuard,
   portalAdmin,
@@ -70,8 +66,6 @@ export type AdminMe = {
   adminOf: SystemType[];
   codeRequired: boolean;
   codePassed: boolean;
-  /** AC-24: a suite admin's own live temporary access (empty for everyone else). */
-  temporaryGrants: GrantView[];
   /**
    * VRMS spec 0027, AC-12: pending deletion requests the caller can act on, the same scope as
    * the Deletion requests list (a suite admin: all; a system admin: their systems; else 0).
@@ -92,7 +86,6 @@ export class AdminController {
   constructor(
     private readonly signInStep: SignInStepService,
     private readonly sessions: SessionService,
-    private readonly grants: TemporaryGrantsService,
     private readonly deletion: DeletionService,
     @InjectThrottlerStorage() private readonly storage: ThrottlerStorage,
   ) {}
@@ -118,10 +111,6 @@ export class AdminController {
       adminOf: caller.standing.adminOf,
       codeRequired: caller.codeRequired,
       codePassed: caller.codePassed,
-      // AC-24: the caller's own live temporary access, for the top bar banner
-      temporaryGrants: caller.standing.suiteAdmin
-        ? await this.grants.liveFor(caller.userId)
-        : [],
       pendingDeletionRequests: await pendingDeletionsFor(
         this.deletion,
         caller.standing,

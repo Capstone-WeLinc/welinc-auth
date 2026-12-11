@@ -33,12 +33,6 @@ export class DirectoryUserView {
   @ApiProperty({ type: [String], description: 'Role codes, sorted' })
   roles!: string[];
 
-  @ApiProperty({
-    type: [String],
-    description: 'The part of `roles` that comes from a temporary grant',
-  })
-  temporaryRoles!: string[];
-
   @ApiProperty()
   updatedAt!: string;
 }

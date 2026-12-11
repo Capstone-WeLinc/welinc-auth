@@ -18,8 +18,6 @@ export type AdminAlertKind =
   | 'SUITE_ADMIN_ADDED'
   | 'SUITE_ADMIN_REMOVED'
   | 'ADMIN_RECOVERY'
-  | 'TEMP_ACCESS_STARTED'
-  | 'TEMP_ACCESS_ENDED_EARLY'
   | 'SUITE_ROLE_GIVEN'
   | 'SUITE_ACCOUNT_CREATED'
   | 'PERMISSIONS_CHANGED';
@@ -31,10 +29,8 @@ export type AlertLine = {
   targetEmail: string;
   /** The system name the line is about ("VRMS"), or null for an account wide line. */
   systemName: string | null;
-  /** The role's display name in that system, for role and temporary access lines. */
+  /** The role's display name in that system, for role lines. */
   roleName: string | null;
-  /** When temporary access ends, for `TEMP_ACCESS_STARTED`. */
-  until?: Date | null;
   at: Date;
   reason: string | null;
   /** `PERMISSIONS_CHANGED`: how many cells the save changed. */
@@ -74,12 +70,6 @@ function what(line: AlertLine): string {
       return 'is no longer a suite admin';
     case 'ADMIN_RECOVERY':
       return 'was unlocked and made a suite admin by the recovery script on the server';
-    case 'TEMP_ACCESS_STARTED':
-      return `gave themselves temporary ${role} access${
-        line.until ? ` until ${manilaDateTime(line.until)} (Manila time)` : ''
-      }`;
-    case 'TEMP_ACCESS_ENDED_EARLY':
-      return `no longer has temporary ${role} access (ended early)`;
     case 'SUITE_ROLE_GIVEN':
       return `was given the ${role} role by a suite admin`;
     case 'SUITE_ACCOUNT_CREATED':

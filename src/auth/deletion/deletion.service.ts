@@ -29,7 +29,7 @@ import { CatalogService } from '../roles/catalog.service';
 import { SessionService } from '../sessions/session.service';
 import { adminSystems, assertAnotherAdmin, lockAccount } from '../user-changes';
 import type { AccountScope } from '../user-scope';
-import { isSuiteAdmin, notAnAdmin, notSuiteAdmin } from '../admin/admin-errors';
+import { isSuiteAdmin, notAnAdmin } from '../admin/admin-errors';
 import { AdminAlertsService } from '../admin/admin-alerts.service';
 import { AdminStandingService, isAdmin } from '../admin/admin-standing.service';
 import {
@@ -168,7 +168,7 @@ export class DeletionService {
    * AC-1, AC-2: recheck the password, then hand out a reauth token for `purpose`, bound to the
    * caller's session. Spec 0013, AC-14, AC-14a: `profile` (the bearer route) takes
    * `ACCOUNT_DELETION` from anyone and `ADMIN_ACTION` from an admin; `admin` (the portal's cookie
-   * route) takes `ADMIN_ACTION` from an admin and `TEMPORARY_ACCESS` from a suite admin. The
+   * route) takes `ADMIN_ACTION` from an admin (temporary access is gone). The
    * standing is checked before the password, so a refused purpose never counts a try.
    */
   async verifyPassword(
@@ -180,7 +180,7 @@ export class DeletionService {
     const allowed: ReauthPurpose[] =
       route === 'profile'
         ? [ReauthPurpose.ACCOUNT_DELETION, ReauthPurpose.ADMIN_ACTION]
-        : [ReauthPurpose.ADMIN_ACTION, ReauthPurpose.TEMPORARY_ACCESS];
+        : [ReauthPurpose.ADMIN_ACTION];
     if (!allowed.includes(purpose as ReauthPurpose)) {
       throw validationFailed(`purpose must be ${allowed.join(' or ')}`);
     }
@@ -190,11 +190,7 @@ export class DeletionService {
     }
     if (chosen !== ReauthPurpose.ACCOUNT_DELETION) {
       const standing = await this.admins.standing(caller.sub);
-      if (chosen === ReauthPurpose.TEMPORARY_ACCESS) {
-        if (!standing.suiteAdmin) throw notSuiteAdmin();
-      } else if (!isAdmin(standing)) {
-        throw notAnAdmin();
-      }
+      if (!isAdmin(standing)) throw notAnAdmin();
     }
     await this.passwords.verifyOwnPassword({
       userId: caller.sub,

@@ -22,10 +22,8 @@ export type AdminAlert = {
   systems: AlertSystems;
   /** For role lines: the system whose admin role was added or removed. */
   roleSystem?: SystemType;
-  /** A role other than the admin role (temporary access, a suite admin's grant), by code. */
+  /** A role other than the admin role (a suite admin's grant), by code. */
   role?: string;
-  /** When temporary access ends. */
-  until?: Date;
   /** The person the line is about gets it too, even when no longer an admin (AC-13). */
   notifyTarget?: boolean;
   reason?: string | null;
@@ -116,7 +114,6 @@ export class AdminAlertsService {
           : alert.role
             ? roleName(alert.roleSystem, alert.role)
             : (adminRole.get(alert.roleSystem)?.name ?? null),
-        until: alert.until ?? null,
         at,
         reason: alert.reason ?? null,
         cells: alert.cells,

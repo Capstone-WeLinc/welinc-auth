@@ -5,7 +5,6 @@ import {
   SessionEndReason,
   SessionKind,
   SystemType,
-  TemporaryGrantEnd,
 } from '@prisma/client';
 
 import {
@@ -246,7 +245,6 @@ export function planHistory(input: HistoryInput): HistoryPlan {
 
   const vrmsAdmin = byEmail(people, 'vrms.admin@welinc.com');
   const bmsAdmin = byEmail(people, 'bms.admin@welinc.com');
-  const suiteAdmin = people.find((p) => p.suiteAdmin === true);
 
   // New hires holding a seed custom role joined a few days after the role was made
   const joined = new Map<string, number>();
@@ -826,163 +824,9 @@ export function planHistory(input: HistoryInput): HistoryPlan {
     deletionRequests.push(row);
   });
 
-  // ---- temporary grants (AC-19): the suite admin's own, 1 to 8 hours; four ended, two live
+  // Temporary access is gone (system admins add people instead): the seed makes no grants
   const grants: Prisma.TemporaryGrantCreateManyInput[] = [];
   const grantRoles: Prisma.UserRoleAssignmentCreateManyInput[] = [];
-  if (suiteAdmin) {
-    const plan: {
-      system: SystemType;
-      role: string;
-      reason: string;
-      startDaysAgo: number | null;
-      startMinutesAgo?: number;
-      hours: number;
-      endedEarlyAfter?: number;
-    }[] = [
-      {
-        system: SystemType.VRMS,
-        role: 'ADMIN',
-        reason:
-          'Covering VRMS cost approvals while the VRMS admin is on leave.',
-        startDaysAgo: 268,
-        hours: 4,
-      },
-      {
-        system: SystemType.BMS,
-        role: 'OPERATIONS',
-        reason: 'Checking a double booked trip a dispatcher reported.',
-        startDaysAgo: 177,
-        hours: 3,
-        endedEarlyAfter: 85,
-      },
-      {
-        system: SystemType.VMMS,
-        role: 'ADMIN',
-        reason: 'Quarterly preventive maintenance review with the VMMS team.',
-        startDaysAgo: 88,
-        hours: 8,
-      },
-      {
-        system: SystemType.VRMS,
-        role: 'CHIEF_MECHANIC',
-        reason:
-          "Reassigning Pulilan tickets while the garage's chief was out sick.",
-        startDaysAgo: 33,
-        hours: 2,
-        endedEarlyAfter: 50,
-      },
-      {
-        system: SystemType.VRMS,
-        role: 'ADMIN',
-        reason: 'Preparing the repair reports for the management review.',
-        startDaysAgo: null,
-        startMinutesAgo: 55,
-        hours: 8,
-      },
-      {
-        system: SystemType.BMS,
-        role: 'ADMIN',
-        reason: "Reviewing this week's bookings with the BMS admin.",
-        startDaysAgo: null,
-        startMinutesAgo: 20,
-        hours: 8,
-      },
-    ];
-    const profile = profileOf.get(suiteAdmin.id);
-    const m = profile
-      ? {
-          ip: profile.ip(),
-          device: profile.device.label,
-          userAgent: profile.device.userAgent,
-        }
-      : {};
-    plan.forEach((g, i) => {
-      const startedAt =
-        g.startDaysAgo === null
-          ? new Date(now.getTime() - minutes(g.startMinutesAgo ?? 30))
-          : atManila(
-              new Date(today.getTime() - g.startDaysAgo * DAY_MS),
-              rng.int(8 * 60, 14 * 60),
-            );
-      const expiresAt = new Date(startedAt.getTime() + g.hours * 3_600_000);
-      const id = seedUuid(`temporary-grant:${i}`);
-      const live = expiresAt > now && g.endedEarlyAfter === undefined;
-      const endedAt = live
-        ? null
-        : g.endedEarlyAfter !== undefined
-          ? new Date(startedAt.getTime() + minutes(g.endedEarlyAfter))
-          : expiresAt;
-      const endReason = live
-        ? null
-        : g.endedEarlyAfter !== undefined
-          ? TemporaryGrantEnd.ENDED_EARLY
-          : TemporaryGrantEnd.EXPIRED;
-      grants.push({
-        id,
-        userId: suiteAdmin.id,
-        system: g.system,
-        role: g.role,
-        reason: g.reason,
-        startedAt,
-        expiresAt,
-        endedAt,
-        endReason,
-        endedById:
-          endReason === TemporaryGrantEnd.ENDED_EARLY ? suiteAdmin.id : null,
-      });
-      if (live) {
-        grantRoles.push({
-          id: seedUuid(`temporary-grant-role:${i}`),
-          userId: suiteAdmin.id,
-          system: g.system,
-          role: g.role,
-          temporaryGrantId: id,
-          createdAt: startedAt,
-          updatedAt: startedAt,
-        });
-      }
-      log.add(startedAt, {
-        userId: suiteAdmin.id,
-        actorId: suiteAdmin.id,
-        type: AccountEventType.TEMP_ACCESS_STARTED,
-        system: g.system,
-        reason: g.reason,
-        newValue: JSON.stringify({
-          role: g.role,
-          expiresAt: expiresAt.toISOString(),
-        }),
-        ...m,
-      });
-      if (endedAt && endReason) {
-        log.add(endedAt, {
-          userId: suiteAdmin.id,
-          actorId:
-            endReason === TemporaryGrantEnd.ENDED_EARLY ? suiteAdmin.id : null,
-          type: AccountEventType.TEMP_ACCESS_ENDED,
-          system: g.system,
-          newValue: endReason,
-          ...(endReason === TemporaryGrantEnd.ENDED_EARLY ? m : {}),
-        });
-      }
-    });
-    // Her live session opened the systems her live grants give
-    const liveSession = sessions.find((s) => s.userId === suiteAdmin.id);
-    if (liveSession) {
-      liveSession.audiences = grantRoles.map((r) => r.system);
-      const tokenClients = grantRoles
-        .map((r) => CLIENT_OF[r.system])
-        .filter((c) => input.clients.has(c));
-      tokenClients.forEach((clientId, k) =>
-        refreshTokens.push({
-          id: seedUuid(`refresh-token:live:suite:${k}`),
-          sessionId: liveSession.id as string,
-          clientId,
-          tokenHash: '',
-          createdAt: liveSession.lastActivityAt,
-        }),
-      );
-    }
-  }
 
   return {
     events: log.rows,

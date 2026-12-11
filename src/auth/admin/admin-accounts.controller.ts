@@ -180,7 +180,7 @@ export class AdminAccountsController {
     @InjectThrottlerStorage() private readonly storage: ThrottlerStorage,
   ) {}
 
-  /** AC-14: a reauth token bound to this cookie session; `ADMIN_ACTION` or `TEMPORARY_ACCESS`. */
+  /** AC-14: a reauth token bound to this cookie session; `ADMIN_ACTION`. */
   @ApiCookieRoute()
   @ApiErrorMap(VALIDATION, ADMIN_STEP, CSRF, PASSWORD_CHECK, {
     400: ['VALIDATION_FAILED'],
