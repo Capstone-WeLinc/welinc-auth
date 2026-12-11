@@ -12,7 +12,15 @@ import { DeletionService } from './deletion.service';
 
 // The person deletes their own account at once, with their password (no approval, no undo)
 
-const caller = { sub: 'user-1', sid: 'sid-1', meta: { ip: '203.0.113.7' } };
+const caller = {
+  sub: 'user-1',
+  sid: 'sid-1',
+  meta: {
+    ip: '203.0.113.7',
+    device: 'Chrome on Windows',
+    userAgent: 'Mozilla/5.0',
+  },
+};
 
 function build(opts: { suiteAdmin?: boolean; wrongPassword?: boolean } = {}) {
   const updates: unknown[] = [];
@@ -44,7 +52,9 @@ function build(opts: { suiteAdmin?: boolean; wrongPassword?: boolean } = {}) {
     user: { ...tx.user, findMany: jest.fn(() => Promise.resolve([])) },
     $transaction: (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
   } as unknown as PrismaService;
-  const endAllForUser = jest.fn(() => Promise.resolve(1));
+  const endAllForUser = jest.fn<(...args: unknown[]) => Promise<number>>(() =>
+    Promise.resolve(1),
+  );
   const passwords = {
     verifyOwnPassword: jest.fn(() =>
       opts.wrongPassword

@@ -9,6 +9,8 @@ import {
   encodePeopleCursor,
   groupWhere,
   parseStatuses,
+  statusesWhere,
+  statusWhere,
 } from './people-page';
 
 // Suite spec 0017, AC-5, AC-19, AC-20
@@ -137,14 +139,21 @@ describe('People cursors (AC-20)', () => {
 
 describe('groups and statuses (AC-5, AC-20)', () => {
   it('puts deactivated accounts in Inactive whatever else holds', () => {
-    expect(groupWhere('inactive')).toEqual({ isActive: false });
+    expect(groupWhere('inactive')).toEqual({
+      deletedAt: null,
+      isActive: false,
+    });
     expect(groupWhere('attention')).toMatchObject({ isActive: true });
   });
 
-  it('leaves pending deletion out of Active', () => {
+  it('leaves deleted accounts out of every group, and Deleted lists only them', () => {
     const active = groupWhere('active') as { AND: unknown[] };
-    expect(active.AND[2]).toEqual({
-      NOT: { deletionRequests: { some: { status: 'PENDING' } } },
+    expect(active.AND[0]).toEqual({ deletedAt: null });
+    expect(groupWhere('attention')).toMatchObject({ deletedAt: null });
+    expect(statusesWhere([])).toEqual({ deletedAt: null });
+    expect(statusWhere('DELETED')).toEqual({
+      deletedAt: { not: null },
+      erasedAt: null,
     });
   });
 

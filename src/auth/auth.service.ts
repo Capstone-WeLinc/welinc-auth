@@ -305,6 +305,7 @@ const PERSON_LIST_SELECT = {
     },
   },
   lastSignedInAt: true,
+  deletedAt: true,
   // Spec 0012, AC-9: an EXISTS on a pending request
   deletionRequests: {
     where: { status: DeletionRequestStatus.PENDING },
@@ -399,6 +400,8 @@ export type PersonListItem = Omit<ScopedUserResponse, 'roles'> & {
   /** The newest sign in, or null if never (or pruned by event retention). */
   lastSignedInAt: string | null;
   pendingDeletion: boolean;
+  /** Set for a deleted account not erased yet (the Deleted filter). */
+  deletedAt: string | null;
   suiteAdmin: boolean;
 };
 
@@ -1375,8 +1378,10 @@ export class AuthService {
     const q = query.q?.trim() || undefined;
     const systems = scope.systems;
     const search = q ? await this.searchWhere(q, systems) : {};
+    // Deleted, not erased, people are in scope; the status filter (`live` unless Deleted is
+    // picked) keeps them out of every other view
     const people = (role?: string): Prisma.UserWhereInput[] => [
-      { deletedAt: null },
+      { erasedAt: null },
       // Spec 0013, AC-17: suite scope is every person, people with no role included
       systems === null
         ? {}
@@ -1453,6 +1458,7 @@ export class AuthService {
         })),
       lastSignedInAt: lastSignedInAt?.toISOString() ?? null,
       pendingDeletion: deletionRequests.length > 0,
+      deletedAt: row.deletedAt?.toISOString() ?? null,
       suiteAdmin: suiteAdmin !== null,
     };
   }
@@ -1466,7 +1472,7 @@ export class AuthService {
   async getPerson(userId: string, scope: ReadScope): Promise<PersonResponse> {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, erasedAt: null },
-      select: { ...PERSON_LIST_SELECT, deletedAt: true },
+      select: PERSON_LIST_SELECT,
     });
     assertInReadScope(user, scope);
     const now = new Date();
@@ -1502,11 +1508,9 @@ export class AuthService {
           select: { expiresAt: true },
         }),
       ]);
-    const { deletedAt, ...row } = user;
     const actor = created?.actor;
     return {
-      ...this.mapListItem(row, scope.only),
-      deletedAt: deletedAt ? deletedAt.toISOString() : null,
+      ...this.mapListItem(user, scope.only),
       addedBy:
         actor && actor.id !== userId && actor.erasedAt === null
           ? { id: actor.id, name: actor.name }
@@ -1514,8 +1518,10 @@ export class AuthService {
       failedSignIns30d,
       sessionCount,
       setupCodeExpiresAt: setupCode ? setupCode.expiresAt.toISOString() : null,
-      restorableUntil: deletedAt
-        ? new Date(deletedAt.getTime() + this.graceDays * DAY_MS).toISOString()
+      restorableUntil: user.deletedAt
+        ? new Date(
+            user.deletedAt.getTime() + this.graceDays * DAY_MS,
+          ).toISOString()
         : null,
     };
   }
