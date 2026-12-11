@@ -1,3 +1,4 @@
+import { offInSystems } from '../off-in-system';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   AccountEventCategory,
@@ -211,7 +212,14 @@ export class AccountEventsService {
             },
             select: { id: true },
           });
-    if (!member) throw new NotFoundException('User not found');
+    // Who does what: a person taken off one of these systems stays readable by its admin
+    const offIn =
+      !member && systems !== null
+        ? await offInSystems(this.prisma, systems, [userId])
+        : null;
+    if (!member && !offIn?.has(userId)) {
+      throw new NotFoundException('User not found');
+    }
     const rows = await this.prisma.accountEvent.findMany({
       where: {
         userId,

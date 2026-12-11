@@ -85,7 +85,10 @@ function build() {
     user: { findFirst: fn(), findMany: fn(), count: fn() },
     accountEvent: { findFirst: fn(), count: fn() },
     verificationCode: { findFirst: fn() },
+    // Who does what: nobody taken off a system unless a test says so
+    $queryRaw: fn(),
   };
+  db.$queryRaw.mockResolvedValue([]);
   db.user.findMany.mockResolvedValue([]);
   db.user.count.mockResolvedValue(0);
   db.accountEvent.findFirst.mockResolvedValue(null);
@@ -359,6 +362,46 @@ describe('getPerson (AC-19, AC-21)', () => {
     await expect(service.getPerson(USER_ID, MULTI)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('finds a person this system took off, with offIn for No access and Reactivate', async () => {
+    const { service, db } = build();
+    db.user.findFirst.mockResolvedValue(
+      personRow({
+        roles: [
+          { role: 'OPERATIONS', system: SystemType.BMS, temporaryGrant: null },
+        ],
+      }),
+    );
+    db.$queryRaw.mockResolvedValue([
+      { user_id: USER_ID, system: SystemType.VRMS, field: 'deactivated' },
+    ]);
+
+    const person = await service.getPerson(USER_ID, VRMS_ONLY);
+
+    expect(person.offIn).toEqual([SystemType.VRMS]);
+    expect(person.roles).toEqual([]);
+  });
+
+  it('keeps people taken off the system in its People list', async () => {
+    const { service, db } = build();
+    db.$queryRaw.mockResolvedValue([
+      { user_id: USER_ID, system: SystemType.VRMS, field: 'deactivated' },
+      {
+        user_id: 'someone-given-back',
+        system: SystemType.VRMS,
+        field: 'reactivated',
+      },
+    ]);
+
+    await service.listPeople({}, VRMS_ONLY);
+
+    expect(whereOf(db)).toContainEqual({
+      OR: [
+        { roles: { some: { system: SystemType.VRMS } } },
+        { id: { in: [USER_ID] } },
+      ],
+    });
   });
 
   it('carries the person page facts', async () => {

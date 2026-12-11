@@ -53,6 +53,7 @@ function service(geo = { country: 'PH', network: 'Globe', asn: 1 }) {
   const prisma = {
     accountEvent: { findMany },
     userRoleAssignment: { findFirst },
+    $queryRaw: jest.fn(async () => [] as unknown[]),
   } as unknown as PrismaService;
   const lookup = jest.fn((_ip: string | null) => geo);
   const svc = new AccountEventsService(prisma, {

@@ -151,6 +151,7 @@ import {
   otherSystems,
   replaceSystemRoles,
 } from './user-scope';
+import { offInSystems } from './off-in-system';
 
 export { newOtp } from './codes/code.service';
 
@@ -408,6 +409,11 @@ export type PersonListItem = Omit<ScopedUserResponse, 'roles'> & {
   /** Set for a deleted account not erased yet (the Deleted filter). */
   deletedAt: string | null;
   suiteAdmin: boolean;
+  /**
+   * Who does what: the systems (of the read scope) whose admin took this person off that system
+   * only; they hold no role there now ("No access to <system>", Reactivate).
+   */
+  offIn: SystemType[];
 };
 
 /** The person page answer (spec 0013, AC-23; suite spec 0017, AC-21). */
@@ -1279,7 +1285,9 @@ export class AuthService {
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
     return {
-      items: page.map((row) => this.mapListItem(row, scope.only)),
+      items: page.map((row) =>
+        this.mapListItem(row, scope.only, filter.off.get(row.id)),
+      ),
       next:
         rows.length > limit && last ? cursorAfter(sort, filters, last) : null,
       ...(counts ? { counts } : {}),
@@ -1378,24 +1386,35 @@ export class AuthService {
     const q = query.q?.trim() || undefined;
     const systems = scope.systems;
     const search = q ? await this.searchWhere(q, systems) : {};
+    // Who does what: people a system admin took off their system stay in their People
+    const off =
+      systems === null
+        ? new Map<string, SystemType[]>()
+        : await offInSystems(this.prisma, scope.only ? [scope.only] : systems);
+    const offIds = [...off.keys()];
     // Deleted, not erased, people are in scope; the status filter (`live` unless Deleted is
     // picked) keeps them out of every other view
-    const people = (role?: string): Prisma.UserWhereInput[] => [
-      { erasedAt: null },
-      // Spec 0013, AC-17: suite scope is every person, people with no role included
-      systems === null
-        ? {}
-        : {
-            roles: {
-              some: {
-                system: scope.only ?? { in: systems },
-                ...(role !== undefined ? { role } : {}),
-              },
-            },
+    const people = (role?: string): Prisma.UserWhereInput[] => {
+      const holders: Prisma.UserWhereInput = {
+        roles: {
+          some: {
+            system: scope.only ?? { in: systems ?? [] },
+            ...(role !== undefined ? { role } : {}),
           },
-      search,
-    ];
-    return { catalog, statuses, access, q, people };
+        },
+      };
+      return [
+        { erasedAt: null },
+        // Spec 0013, AC-17: suite scope is every person, people with no role included
+        systems === null
+          ? {}
+          : role === undefined && offIds.length > 0
+            ? { OR: [holders, { id: { in: offIds } }] }
+            : holders,
+        search,
+      ];
+    };
+    return { catalog, statuses, access, q, people, off };
   }
 
   /** AC-3, AC-20: name, email, or a role whose display name matches, in the systems in scope. */
@@ -1443,6 +1462,7 @@ export class AuthService {
   private mapListItem(
     row: PersonListRecord,
     only: SystemType | null,
+    offIn: SystemType[] = [],
   ): PersonListItem {
     const { deletionRequests, suiteAdmin, lastSignedInAt, ...user } = row;
     return {
@@ -1460,6 +1480,7 @@ export class AuthService {
       pendingDeletion: deletionRequests.length > 0,
       deletedAt: row.deletedAt?.toISOString() ?? null,
       suiteAdmin: suiteAdmin !== null,
+      offIn,
     };
   }
 
@@ -1474,7 +1495,20 @@ export class AuthService {
       where: { id: userId, erasedAt: null },
       select: PERSON_LIST_SELECT,
     });
-    assertInReadScope(user, scope);
+    const offIn =
+      (
+        await offInSystems(
+          this.prisma,
+          scope.only
+            ? [scope.only]
+            : (scope.systems ?? Object.values(SystemType)),
+          [userId],
+        )
+      ).get(userId) ?? [];
+    // Who does what: a person taken off this system stays readable by its admin
+    if (!user || offIn.length === 0 || user.deletedAt) {
+      assertInReadScope(user, scope);
+    }
     const now = new Date();
     const [created, failedSignIns30d, sessionCount, setupCode] =
       await Promise.all([
@@ -1510,7 +1544,7 @@ export class AuthService {
       ]);
     const actor = created?.actor;
     return {
-      ...this.mapListItem(user, scope.only),
+      ...this.mapListItem(user, scope.only, offIn),
       addedBy:
         actor && actor.id !== userId && actor.erasedAt === null
           ? { id: actor.id, name: actor.name }
