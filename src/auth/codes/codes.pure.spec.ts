@@ -8,7 +8,7 @@ import {
   passwordCodeEmail,
   signInCodeEmail,
 } from './code-emails';
-import { newOtp } from './code.service';
+import { newOtp, newTemporaryPassword, normalizeCode } from './code.service';
 import { attemptsLeft, resendAfter, sendDecision } from './send-limit';
 
 // covers: suite spec 0009 AC-1, AC-2, AC-3, AC-4, AC-5 (the pure rules), AC-24 (the emails)
@@ -18,11 +18,11 @@ const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000);
 
 describe('code config', () => {
   it('gives setup an hour and the rest 10 minutes', () => {
-    expect(CODE_LIFETIME_MS.PASSWORD_SETUP).toBe(3_600_000);
+    expect(CODE_LIFETIME_MS.PASSWORD_SETUP).toBe(86_400_000);
     expect(CODE_LIFETIME_MS.PASSWORD_RESET).toBe(600_000);
     expect(CODE_LIFETIME_MS.SIGN_IN).toBe(600_000);
     expect(CODE_LIFETIME_MS.EMAIL_CHANGE).toBe(600_000);
-    expect(lifetimeText(VerificationPurpose.PASSWORD_SETUP)).toBe('1 hour');
+    expect(lifetimeText(VerificationPurpose.PASSWORD_SETUP)).toBe('24 hours');
     expect(lifetimeText(VerificationPurpose.SIGN_IN)).toBe('10 minutes');
   });
 
@@ -40,6 +40,20 @@ describe('code config', () => {
 
   it('makes 6 digit codes', () => {
     for (let i = 0; i < 50; i++) expect(newOtp()).toMatch(/^\d{6}$/);
+  });
+
+  it('makes 12 character temporary passwords with no look alike characters', () => {
+    for (let i = 0; i < 50; i++) {
+      const value = newTemporaryPassword();
+      expect(value).toMatch(
+        /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/,
+      );
+    }
+  });
+
+  it('checks a temporary password without dashes, spaces or case', () => {
+    expect(normalizeCode(' k7pm-rx4q 9tda ')).toBe('K7PMRX4Q9TDA');
+    expect(normalizeCode('123456')).toBe('123456');
   });
 });
 
@@ -130,7 +144,7 @@ describe('code emails', () => {
         code: '123456',
         portalHost: 'portal.welinc.test',
       }).text,
-    ).toContain('1 hour');
+    ).toContain('24 hours');
   });
 
   it('never puts a code in a notice to the old address, and tells them what to do', () => {

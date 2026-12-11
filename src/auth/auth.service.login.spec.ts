@@ -5,6 +5,7 @@ import type { ForbiddenException } from '@nestjs/common';
 import { SystemType } from '@prisma/client';
 import { FakeCatalogService } from './testing/catalog.fake';
 import { fakeCodes } from './testing/codes.fake';
+import type { CodeService } from './codes/code.service';
 import type { RoleCode } from './roles/catalog.types';
 import * as argon2 from 'argon2';
 import type { PrismaService } from '../shared/prisma.service';
@@ -40,6 +41,7 @@ describe('AuthService.checkCredentials', () => {
     roles: { role: RoleCode; system: SystemType }[],
     row: Record<string, unknown> = {},
     found = true,
+    codes: CodeService = fakeCodes(),
   ) {
     const account = {
       id: 'user-1',
@@ -97,7 +99,7 @@ describe('AuthService.checkCredentials', () => {
       fakeConfig(),
       sessions,
       new FakeCatalogService(),
-      fakeCodes(),
+      codes,
       new AccountEventsService(prisma, noGeo),
       new PasswordCheckService(prisma, new AccountEventsService(prisma, noGeo)),
       fakeAdminStanding(),
@@ -262,5 +264,56 @@ describe('AuthService.checkCredentials', () => {
     ).rejects.toThrow('Invalid credentials');
     expect(events).toEqual([]);
     expect(emailDomain('Someone@Gmail.com')).toBe('gmail.com');
+  });
+
+  describe('temporary password', () => {
+    function withLiveCode(kind: 'right' | 'wrong') {
+      const codes = fakeCodes();
+      (codes.liveCode as jest.Mock<() => Promise<unknown>>).mockResolvedValue({
+        id: 'code-1',
+      });
+      (codes.check as jest.Mock<() => Promise<unknown>>).mockResolvedValue(
+        kind === 'right'
+          ? { kind: 'right', row: {}, value: undefined }
+          : { kind: 'wrong', attemptsLeft: 3 },
+      );
+      return codes;
+    }
+
+    it('lets the live temporary password in only as far as Set your password', async () => {
+      const codes = withLiveCode('right');
+      const { service } = build(both, {}, true, codes);
+      const result = await service.checkCredentials(
+        { email: 'pedro@welinc.com', password: 'K7PM-RX4Q-9TDA' },
+        meta,
+      );
+      expect(result.setPasswordRequired).toBe(true);
+      // Checked, never used up at sign in
+      expect(codes.check).toHaveBeenCalledWith(
+        expect.objectContaining({ consume: false }),
+      );
+    });
+
+    it('never asks the code service when the real password is right', async () => {
+      const codes = withLiveCode('right');
+      const { service } = build(both, {}, true, codes);
+      const result = await service.checkCredentials(
+        { email: 'pedro@welinc.com', password: 'secret123' },
+        meta,
+      );
+      expect(result.setPasswordRequired).toBeUndefined();
+      expect(codes.check).not.toHaveBeenCalled();
+    });
+
+    it('counts a wrong guess as a failed sign in', async () => {
+      const { service, account } = build(both, {}, true, withLiveCode('wrong'));
+      await expect(
+        service.checkCredentials(
+          { email: 'pedro@welinc.com', password: 'nope' },
+          meta,
+        ),
+      ).rejects.toThrow('Invalid credentials');
+      expect(account.failedLoginAttempts).toBe(1);
+    });
   });
 });

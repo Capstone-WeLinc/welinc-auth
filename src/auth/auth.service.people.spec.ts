@@ -326,7 +326,7 @@ describe('listPeople groups, sorts and search (AC-5, AC-20)', () => {
     await service.listPeople({ status: 'INACTIVE,LOCKED' }, SUITE);
     const status = whereOf(db)[3] as { OR: unknown[] };
     expect(status.OR).toHaveLength(2);
-    expect(status.OR[1]).toEqual({ isActive: false });
+    expect(status.OR[1]).toEqual({ deletedAt: null, isActive: false });
   });
 });
 
@@ -489,6 +489,7 @@ describe('facetPeople (AC-21b)', () => {
       'SETUP_PENDING',
       'ACTIVE_GROUP',
       'INACTIVE',
+      'DELETED',
     ]);
     expect(answer.systems.map((s) => s.system)).toEqual([
       SystemType.VRMS,
@@ -535,17 +536,24 @@ describe('facetPeople (AC-21b)', () => {
         accessClause,
       ]),
     );
-    // status chips (1 to 5): access kept, the LOCKED pick gone, each chip's own rule added
-    for (const where of calls.slice(1, 6)) {
+    // status chips (1 to 6): access kept, the LOCKED pick gone, each chip's own rule added
+    for (const where of calls.slice(1, 7)) {
       expect(where).toContainEqual(accessClause);
       expect(where).toHaveLength(calls[0].length);
     }
-    expect(calls[5][calls[5].length - 1]).toEqual({ isActive: false });
-    // systems (6, 7): status kept, access gone
-    for (const where of calls.slice(6)) {
+    expect(calls[5][calls[5].length - 1]).toEqual({
+      deletedAt: null,
+      isActive: false,
+    });
+    expect(calls[6][calls[6].length - 1]).toEqual({
+      deletedAt: { not: null },
+      erasedAt: null,
+    });
+    // systems (7, 8): status kept, access gone
+    for (const where of calls.slice(7)) {
       expect(where).not.toContainEqual(accessClause);
     }
-    expect(calls).toHaveLength(8);
+    expect(calls).toHaveLength(9);
     const roleWhere = groupBy.mock.calls[0][0].where;
     expect(roleWhere.system).toEqual({
       in: [SystemType.VRMS, SystemType.VMMS],

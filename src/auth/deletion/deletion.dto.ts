@@ -19,18 +19,8 @@ export class DeletionRequestDto {
   reason?: unknown;
 }
 
-export class RejectDeletionDto {
+/** `POST profile/delete-account`: the password, checked by DeletionService (VALIDATION_FAILED). */
+export class DeleteAccountDto {
   @Allow()
-  note?: unknown;
-}
-
-export class DeletionListQueryDto {
-  @Allow()
-  view?: unknown;
-
-  @Allow()
-  cursor?: unknown;
-
-  @Allow()
-  limit?: unknown;
+  password?: unknown;
 }

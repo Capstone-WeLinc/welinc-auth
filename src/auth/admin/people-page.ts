@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { HttpStatus } from '@nestjs/common';
-import { DeletionRequestStatus, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { coded } from '../errors';
 import { lockRunning, notLocked } from '../lockout';
 
@@ -17,7 +17,8 @@ export const PEOPLE_STATUSES = [
   'EMAIL_NOT_VERIFIED',
   'ACTIVE',
   'INACTIVE',
-  'PENDING_DELETION',
+  // Deleted, not erased yet (a person deletes their own account at once)
+  'DELETED',
   // Suite spec 0019, AC-21a: the Needs attention and Active groups as status values
   'ATTENTION',
   'ACTIVE_GROUP',
@@ -31,6 +32,7 @@ export const FACET_STATUSES = [
   'SETUP_PENDING',
   'ACTIVE_GROUP',
   'INACTIVE',
+  'DELETED',
 ] as const satisfies readonly PeopleStatus[];
 export type FacetStatus = (typeof FACET_STATUSES)[number];
 
@@ -179,26 +181,25 @@ export function parseStatuses(raw: string | undefined): PeopleStatus[] {
   return PEOPLE_STATUSES.filter((s) => asked.has(s));
 }
 
-const pendingDeletion: Prisma.UserWhereInput = {
-  deletionRequests: { some: { status: DeletionRequestStatus.PENDING } },
-};
+/** Every status but Deleted, and no status at all, is about accounts that are not deleted. */
+const live = { deletedAt: null };
 
 /** The status filter as a where clause, in the same order the status is decided. */
 export function statusWhere(status: PeopleStatus): Prisma.UserWhereInput {
-  const usable = { isActive: true, ...notLocked() };
+  const usable = { ...live, isActive: true, ...notLocked() };
   switch (status) {
     case 'INACTIVE':
-      return { isActive: false };
+      return { ...live, isActive: false };
     case 'LOCKED':
-      return { isActive: true, lockedAt: lockRunning() };
+      return { ...live, isActive: true, lockedAt: lockRunning() };
     case 'SETUP_PENDING':
       return { ...usable, passwordSet: false };
     case 'EMAIL_NOT_VERIFIED':
       return { ...usable, passwordSet: true, emailVerified: false };
     case 'ACTIVE':
       return { ...usable, passwordSet: true, emailVerified: true };
-    case 'PENDING_DELETION':
-      return pendingDeletion;
+    case 'DELETED':
+      return { deletedAt: { not: null }, erasedAt: null };
     // Exactly the group rules, never a copy (suite spec 0019, AC-21a)
     case 'ATTENTION':
       return groupWhere('attention');
@@ -211,7 +212,7 @@ export function statusWhere(status: PeopleStatus): Prisma.UserWhereInput {
 export function statusesWhere(
   statuses: readonly PeopleStatus[],
 ): Prisma.UserWhereInput {
-  if (statuses.length === 0) return {};
+  if (statuses.length === 0) return live;
   if (statuses.length === 1) return statusWhere(statuses[0]);
   return { OR: statuses.map(statusWhere) };
 }
@@ -225,22 +226,15 @@ export function groupWhere(group: PeopleGroup): Prisma.UserWhereInput {
   switch (group) {
     case 'attention':
       return {
+        ...live,
         isActive: true,
-        OR: [
-          { lockedAt: lockRunning() },
-          { passwordSet: false },
-          pendingDeletion,
-        ],
+        OR: [{ lockedAt: lockRunning() }, { passwordSet: false }],
       };
     case 'inactive':
-      return { isActive: false };
+      return { ...live, isActive: false };
     case 'active':
       return {
-        AND: [
-          { isActive: true, passwordSet: true },
-          notLocked(),
-          { NOT: pendingDeletion },
-        ],
+        AND: [live, { isActive: true, passwordSet: true }, notLocked()],
       };
   }
 }

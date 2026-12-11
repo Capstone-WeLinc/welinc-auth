@@ -28,6 +28,10 @@ import {
   ResendSignInDto,
   VerifySignInDto,
 } from '../dto/email-verification.dto';
+import {
+  SetFirstPasswordDto,
+  type SetPasswordStep,
+} from '../dto/set-first-password.dto';
 import { LoginDto } from '../dto/login.dto';
 import { coded } from '../errors';
 import { requestMeta, type RequestMeta } from '../events/request-meta';
@@ -140,7 +144,7 @@ export class SsoController {
     @Body() dto: LoginDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<LauncherAnswer | EmailVerificationStep> {
+  ): Promise<LauncherAnswer | EmailVerificationStep | SetPasswordStep> {
     res.setHeader('Cache-Control', 'no-store');
     // Counted before the password check, so guessing passwords costs the same as a bad request
     const hit = await this.storage.increment(
@@ -162,10 +166,64 @@ export class SsoController {
       );
     }
     const meta = requestMeta(req);
-    const { user } = await this.auth.checkCredentials(dto, meta);
+    const { user, setPasswordRequired } = await this.auth.checkCredentials(
+      dto,
+      meta,
+    );
+    // A temporary password: no session until they set their own (`login/set-password`)
+    if (setPasswordRequired) {
+      return { status: 'SET_PASSWORD_REQUIRED', email: user.email };
+    }
     const answer = await this.systemsFor(user, meta);
     // One code only, even for an unverified admin (spec 0013, AC-5)
     if (!user.emailVerified) return this.signInStep.start(user, meta);
+    if (await this.admins.asksCodeAtLogin(user.id)) {
+      return this.signInStep.start(user, meta, 'SIGN_IN_CODE_REQUIRED');
+    }
+    return this.finishLogin(user, answer, meta, req, res, false);
+  }
+
+  /**
+   * The first sign in with a temporary password: uses it up, saves the new password, then signs
+   * in exactly as `/auth/login` does (the email counts as confirmed). Same limit as login.
+   */
+  @ApiCookieRoute()
+  @ApiErrorMap(VALIDATION, CSRF, {
+    400: ['CODE_EXPIRED', 'WEAK_PASSWORD', 'WRONG_CODE'],
+    403: ['ACCOUNT_INACTIVE', 'ACCOUNT_LOCKED', 'NO_SYSTEM_ACCESS'],
+    429: ['RATE_LIMITED'],
+  })
+  @ApiOkResponse({ type: LauncherAnswerResponse })
+  @Post('login/set-password')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(PortalCsrfGuard)
+  async setFirstPassword(
+    @Body() dto: SetFirstPasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LauncherAnswer | EmailVerificationStep> {
+    res.setHeader('Cache-Control', 'no-store');
+    const hit = await this.storage.increment(
+      `login:${req.ip ?? 'unknown'}`,
+      LOGIN_LIMIT.ttlMs,
+      LOGIN_LIMIT.limit,
+      0,
+      'login',
+    );
+    if (hit.totalHits > LOGIN_LIMIT.limit) {
+      res.setHeader(
+        'Retry-After',
+        String(Math.max(1, Math.ceil(hit.timeToExpire))),
+      );
+      throw coded(
+        HttpStatus.TOO_MANY_REQUESTS,
+        'RATE_LIMITED',
+        'Too many sign in attempts from this address. Wait a minute and try again.',
+      );
+    }
+    const meta = requestMeta(req);
+    const user = await this.auth.setFirstPassword(dto, meta);
+    const answer = await this.systemsFor(user, meta);
     if (await this.admins.asksCodeAtLogin(user.id)) {
       return this.signInStep.start(user, meta, 'SIGN_IN_CODE_REQUIRED');
     }

@@ -150,7 +150,7 @@ const MINUTE = 60_000;
       expect(setup.kind).toBe('sent');
       const setupRow = (await rows()).at(-1)!;
       expect(setupRow.expiresAt.getTime() - setupRow.createdAt.getTime()).toBe(
-        60 * MINUTE,
+        24 * 60 * MINUTE,
       );
     });
 

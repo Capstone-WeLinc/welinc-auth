@@ -68,21 +68,40 @@ export function passwordCodeEmail(input: {
 }): Email {
   const setup = input.purpose === VerificationPurpose.PASSWORD_SETUP;
   const lifetime = lifetimeText(input.purpose);
-  const intro = setup
-    ? `Welcome to ${BRAND}! An administrator created your account. Use this code to set your password.`
-    : 'You asked to reset your password. Use this code to set a new one.';
+  if (setup) {
+    // A temporary password: sign in with it once, then set your own (no code screen)
+    const intro = `An administrator gave you a ${BRAND} account, or asked for a new temporary password for you. Use this temporary password to sign in once.`;
+    const where = `Go to ${input.portalHost} and sign in with your email and this temporary password. You will then choose your own password.`;
+    const expires = `It works once and expires in ${lifetime}. If it expires, ask your administrator to send a new one.`;
+    return codeEmail({
+      subject: `${BRAND} - Your temporary password`,
+      title: 'Your temporary password',
+      text: `${greet(input.name)}
+
+${intro}
+
+Temporary password: ${input.code}
+
+${where}
+
+${expires}`,
+      before: [greetInner(input.name), escapeHtml(intro)],
+      code: input.code,
+      after: [escapeHtml(where), escapeHtml(expires)],
+    });
+  }
+  const intro =
+    'You asked to reset your password. Use this code to set a new one.';
   const where = `Go to ${input.portalHost}, choose Forgot password, enter your email, then type this code. If you already have the reset page open, type it there.`;
   const expires = `This code expires in ${lifetime}. If you didn't ask for it, you can ignore this email.`;
   return codeEmail({
-    subject: setup
-      ? `${BRAND} - Set up your account`
-      : `${BRAND} - Reset your password`,
-    title: setup ? 'Set up your account' : 'Reset your password',
+    subject: `${BRAND} - Reset your password`,
+    title: 'Reset your password',
     text: `${greet(input.name)}
 
 ${intro}
 
-${setup ? 'Setup' : 'Reset'} code: ${input.code}
+Reset code: ${input.code}
 
 ${where}
 

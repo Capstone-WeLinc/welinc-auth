@@ -155,6 +155,14 @@ const PASSWORD_CODES = [
   VerificationPurpose.PASSWORD_RESET,
 ] as const;
 const EMAIL_CHANGE = [VerificationPurpose.EMAIL_CHANGE] as const;
+/** A temporary password is stored as a PASSWORD_SETUP code (one use, 24 hours). */
+const TEMPORARY_PASSWORD = [VerificationPurpose.PASSWORD_SETUP] as const;
+
+/** The password rule every set password route uses (the reset DTO has the same pattern). */
+export const STRONG_PASSWORD =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+export const STRONG_PASSWORD_MESSAGE =
+  'Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, one number, and one special character.';
 
 /** AC-17, AC-21: an address another account holds (deleted accounts included). */
 const emailTaken = () =>
@@ -297,6 +305,7 @@ const PERSON_LIST_SELECT = {
     },
   },
   lastSignedInAt: true,
+  deletedAt: true,
   // Spec 0012, AC-9: an EXISTS on a pending request
   deletionRequests: {
     where: { status: DeletionRequestStatus.PENDING },
@@ -391,6 +400,8 @@ export type PersonListItem = Omit<ScopedUserResponse, 'roles'> & {
   /** The newest sign in, or null if never (or pruned by event retention). */
   lastSignedInAt: string | null;
   pendingDeletion: boolean;
+  /** Set for a deleted account not erased yet (the Deleted filter). */
+  deletedAt: string | null;
   suiteAdmin: boolean;
 };
 
@@ -455,6 +466,8 @@ export class AuthService {
     meta: RequestMeta,
   ): Promise<{
     user: SignInUser & { emailVerified: boolean };
+    /** The password was the live temporary password: no session until they set their own. */
+    setPasswordRequired?: boolean;
   }> {
     // TODO: Transparent migration — if passwordHash starts with '$2b$' (bcrypt),
     // verify with bcrypt first, re-hash with argon2, then save. Requires bcrypt as
@@ -501,8 +514,12 @@ export class AuthService {
       user.passwordHash,
       dto.password,
     );
+    // A live temporary password also lets them in, only as far as "Set your password"
+    const temporary =
+      !isPasswordValid &&
+      (await this.matchesTemporaryPassword(user.id, dto.password, meta));
 
-    if (!isPasswordValid) {
+    if (!isPasswordValid && !temporary) {
       // The row (and the counter) commit before the error answer (AC-7)
       const outcome = await this.recordFail(
         user.id,
@@ -540,7 +557,108 @@ export class AuthService {
         profilePicture: user.profilePicture,
         emailVerified: user.emailVerified,
       },
+      ...(temporary ? { setPasswordRequired: true } : {}),
     };
+  }
+
+  /**
+   * True when `password` is the person's live temporary password (a PASSWORD_SETUP code). Not
+   * used up here: only `setFirstPassword` uses it. A wrong guess counts as a code try too.
+   */
+  private async matchesTemporaryPassword(
+    userId: string,
+    password: string,
+    meta: RequestMeta,
+  ): Promise<boolean> {
+    const live = await this.codes.liveCode(userId, TEMPORARY_PASSWORD);
+    if (!live) return false;
+    const result = await this.codes.check({
+      target: { userId, purposes: TEMPORARY_PASSWORD },
+      code: password,
+      consume: false,
+      meta,
+    });
+    return result.kind === 'right';
+  }
+
+  /**
+   * The first sign in with a temporary password: it is used up, the new password is saved (the
+   * email counts as confirmed, a lock ends), and the caller then signs in as a normal login does.
+   * 400 `WRONG_CODE` with `attemptsLeft`, 400 `CODE_EXPIRED` (used, expired or retired),
+   * 400 `WEAK_PASSWORD`, 403 `ACCOUNT_INACTIVE`. An unknown email answers `CODE_EXPIRED` too.
+   */
+  async setFirstPassword(
+    input: { email: string; temporaryPassword: string; newPassword: string },
+    meta: RequestMeta,
+  ): Promise<SignInUser & { emailVerified: boolean }> {
+    if (!STRONG_PASSWORD.test(input.newPassword)) {
+      throw coded(
+        HttpStatus.BAD_REQUEST,
+        'WEAK_PASSWORD',
+        STRONG_PASSWORD_MESSAGE,
+      );
+    }
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email: { equals: input.email.trim(), mode: 'insensitive' },
+        deletedAt: null,
+      },
+      select: { id: true, isActive: true },
+    });
+    const expired = () =>
+      coded(
+        HttpStatus.BAD_REQUEST,
+        'CODE_EXPIRED',
+        'This temporary password expired or was already used. Ask your admin for a new one.',
+      );
+    if (!user) throw expired();
+    if (!user.isActive) throw accountInactive();
+
+    const passwordHash = await argon2.hash(input.newPassword);
+    const result = await this.codes.check({
+      target: { userId: user.id, purposes: TEMPORARY_PASSWORD },
+      code: input.temporaryPassword,
+      consume: true,
+      meta,
+      onRight: async (tx) => {
+        await tx.user.update({
+          where: { id: user.id },
+          data: {
+            passwordHash,
+            emailVerified: true,
+            passwordSet: true,
+            lockedAt: null,
+            failedLoginAttempts: 0,
+          },
+        });
+        await this.events.record(tx, {
+          userId: user.id,
+          actorId: user.id,
+          type: AccountEventType.PASSWORD_CHANGED,
+          meta,
+        });
+        // Any session from before (a reset of a signed in person) ends with the old password
+        await this.sessions.endAllForUser(
+          tx,
+          user.id,
+          SessionEndReason.PASSWORD_CHANGED,
+          { ip: meta.ip },
+        );
+      },
+    });
+    if (result.kind === 'wrong') {
+      // `attemptsLeft` at the top, as WRONG_PASSWORD answers it (the mob contract)
+      throw new BadRequestException({
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'That temporary password is not right',
+        error: 'Bad Request',
+        code: 'WRONG_CODE',
+        attemptsLeft: result.attemptsLeft,
+      });
+    }
+    if (result.kind !== 'right') throw expired();
+    const signedIn = await this.assertCanSignIn(user.id, meta);
+    return { ...signedIn, emailVerified: true };
   }
 
   /**
@@ -992,9 +1110,8 @@ export class AuthService {
         this.useAdminAction(tx, actor, reauthToken),
       );
     }
-    const purpose = user.passwordSet
-      ? VerificationPurpose.PASSWORD_RESET
-      : VerificationPurpose.PASSWORD_SETUP;
+    // An admin's "Send new one": always a new temporary password (one use, 24 hours)
+    const purpose = VerificationPurpose.PASSWORD_SETUP;
     const result = await this.issuePasswordCode(user, purpose, {
       actorId: actor.id,
       meta: actor.meta,
@@ -1261,8 +1378,10 @@ export class AuthService {
     const q = query.q?.trim() || undefined;
     const systems = scope.systems;
     const search = q ? await this.searchWhere(q, systems) : {};
+    // Deleted, not erased, people are in scope; the status filter (`live` unless Deleted is
+    // picked) keeps them out of every other view
     const people = (role?: string): Prisma.UserWhereInput[] => [
-      { deletedAt: null },
+      { erasedAt: null },
       // Spec 0013, AC-17: suite scope is every person, people with no role included
       systems === null
         ? {}
@@ -1339,6 +1458,7 @@ export class AuthService {
         })),
       lastSignedInAt: lastSignedInAt?.toISOString() ?? null,
       pendingDeletion: deletionRequests.length > 0,
+      deletedAt: row.deletedAt?.toISOString() ?? null,
       suiteAdmin: suiteAdmin !== null,
     };
   }
@@ -1352,7 +1472,7 @@ export class AuthService {
   async getPerson(userId: string, scope: ReadScope): Promise<PersonResponse> {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, erasedAt: null },
-      select: { ...PERSON_LIST_SELECT, deletedAt: true },
+      select: PERSON_LIST_SELECT,
     });
     assertInReadScope(user, scope);
     const now = new Date();
@@ -1388,11 +1508,9 @@ export class AuthService {
           select: { expiresAt: true },
         }),
       ]);
-    const { deletedAt, ...row } = user;
     const actor = created?.actor;
     return {
-      ...this.mapListItem(row, scope.only),
-      deletedAt: deletedAt ? deletedAt.toISOString() : null,
+      ...this.mapListItem(user, scope.only),
       addedBy:
         actor && actor.id !== userId && actor.erasedAt === null
           ? { id: actor.id, name: actor.name }
@@ -1400,8 +1518,10 @@ export class AuthService {
       failedSignIns30d,
       sessionCount,
       setupCodeExpiresAt: setupCode ? setupCode.expiresAt.toISOString() : null,
-      restorableUntil: deletedAt
-        ? new Date(deletedAt.getTime() + this.graceDays * DAY_MS).toISOString()
+      restorableUntil: user.deletedAt
+        ? new Date(
+            user.deletedAt.getTime() + this.graceDays * DAY_MS,
+          ).toISOString()
         : null,
     };
   }
@@ -2294,9 +2414,10 @@ export class AuthService {
       );
     }
 
-    const purpose = user.passwordSet
-      ? VerificationPurpose.PASSWORD_RESET
-      : VerificationPurpose.PASSWORD_SETUP;
+    // Forgot password sends a reset code; an admin's send is a new temporary password
+    const purpose = admin
+      ? VerificationPurpose.PASSWORD_SETUP
+      : VerificationPurpose.PASSWORD_RESET;
     let result: Awaited<ReturnType<AuthService['issuePasswordCode']>>;
     try {
       // Spec 0011, AC-5: CODE_SENT (once RESET_SENT) names the admin who sent it

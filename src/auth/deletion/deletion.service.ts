@@ -27,29 +27,18 @@ import type { RequestMeta } from '../events/request-meta';
 import { PasswordCheckService } from '../reauth/password-check.service';
 import { CatalogService } from '../roles/catalog.service';
 import { SessionService } from '../sessions/session.service';
-import {
-  adminSystems,
-  assertAnotherAdmin,
-  change,
-  lockAccount,
-} from '../user-changes';
-import { assertInScope, type AccountScope } from '../user-scope';
+import { adminSystems, assertAnotherAdmin, lockAccount } from '../user-changes';
+import type { AccountScope } from '../user-scope';
 import { isSuiteAdmin, notAnAdmin, notSuiteAdmin } from '../admin/admin-errors';
 import { AdminAlertsService } from '../admin/admin-alerts.service';
 import { AdminStandingService, isAdmin } from '../admin/admin-standing.service';
-import {
-  decodeDeletionCursor,
-  encodeDeletionCursor,
-  type DeletionView as View,
-} from './deletion-cursor';
 import {
   accountClosedEmail,
   accountClosedForAdminsEmail,
   accountRestoredEmail,
   requestCancelledEmail,
-  requestForAdminsEmail,
-  requestReceivedEmail,
-  requestRejectedEmail,
+  selfDeletedEmail,
+  selfDeletedForAdminsEmail,
 } from './deletion-emails';
 
 type Tx = Prisma.TransactionClient;
@@ -81,9 +70,6 @@ export type GraceItem = {
   orphan?: boolean;
 };
 
-/** Spec 0013, AC-21: the suite view reads at most this many rows and sorts them in memory. */
-const SUITE_LIST_MAX = 1000;
-
 export type Page<T> = { data: T[]; nextCursor: string | null };
 
 export const REASON_MAX = 500;
@@ -105,39 +91,12 @@ type RequestRow = Prisma.AccountDeletionRequestGetPayload<{
 
 export const validationFailed = (message: string) =>
   coded(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', message);
-const deletionPending = () =>
-  coded(
-    HttpStatus.CONFLICT,
-    'DELETION_PENDING',
-    'You already asked to delete your account',
-  );
-const notPending = () =>
-  coded(
-    HttpStatus.CONFLICT,
-    'NOT_PENDING',
-    'This request was already decided or cancelled',
-  );
-const selfDecision = () =>
-  coded(
-    HttpStatus.FORBIDDEN,
-    'SELF_DECISION',
-    "You can't decide your own deletion request",
-  );
 export const notRestorable = () =>
   coded(
     HttpStatus.CONFLICT,
     'NOT_RESTORABLE',
     'Only a deleted account that is not erased yet can be restored',
   );
-
-const isUniqueViolation = (error: unknown) => {
-  if (typeof error !== 'object' || error === null) return false;
-  const code = (error as { code?: string }).code;
-  if (code === 'P2002') return true;
-  // A raw query clash comes back wrapped; the Postgres code is in the message or meta
-  const meta = (error as { meta?: { code?: string } }).meta;
-  return meta?.code === '23505';
-};
 
 /** The person's trimmed reason, null when empty (AC-4). */
 export function cleanReason(reason: unknown): string | null {
@@ -172,13 +131,6 @@ export function parseLimit(raw: unknown): number {
     throw validationFailed('limit must be a whole number from 1 to 100');
   }
   return limit;
-}
-
-export function parseView(raw: unknown): View {
-  if (raw !== 'pending' && raw !== 'grace') {
-    throw validationFailed('view must be pending or grace');
-  }
-  return raw;
 }
 
 /**
@@ -255,77 +207,123 @@ export class DeletionService {
   }
 
   /**
-   * AC-4, AC-5: lock the account, check pending, check `LAST_ADMIN`, use the token, insert. The
-   * two refusals leave the token unused. A clash on the one pending index is DELETION_PENDING.
+   * The person deletes their own account at once (no approval, no undo): password recheck
+   * (wrong tries share the sign in lockout), then in one transaction the account is soft
+   * deleted, every session ends and DELETED is recorded with the person as actor. Refused
+   * before the password is checked: a suite admin (IS_SUITE_ADMIN). Refused after it: the last
+   * active admin of a system (LAST_ADMIN). Systems hear it from the directory feed (`deleted`),
+   * which in VRMS takes them off every open ticket and tells the Chief and Admin.
+   */
+  async deleteOwnAccount(
+    caller: SelfCaller,
+    password: unknown,
+  ): Promise<{ deletedAt: string }> {
+    if (typeof password !== 'string' || password.length === 0) {
+      throw validationFailed('password is required');
+    }
+    if ((await this.admins.standing(caller.sub)).suiteAdmin) {
+      throw isSuiteAdmin();
+    }
+    await this.passwords.verifyOwnPassword({
+      userId: caller.sub,
+      password,
+      reason: PasswordCheckReason[ReauthPurpose.ACCOUNT_DELETION],
+      sid: caller.sid,
+      meta: caller.meta,
+    });
+    return this.closeOwnAccount(caller, null);
+  }
+
+  /**
+   * The old two step route (`POST profile/deletion-request` with a reauth token from
+   * `verify-password`), kept so an older app build still works: it now deletes at once too.
    */
   async request(
     caller: SelfCaller,
     reauthToken: unknown,
     rawReason: unknown,
-  ): Promise<DeletionRequestView> {
-    const reason = cleanReason(rawReason);
+  ): Promise<{ deletedAt: string }> {
+    cleanReason(rawReason);
+    if ((await this.admins.standing(caller.sub)).suiteAdmin) {
+      throw isSuiteAdmin();
+    }
+    return this.closeOwnAccount(
+      caller,
+      typeof reauthToken === 'string' ? reauthToken : '',
+    );
+  }
+
+  /** One transaction: lock, refusals, (the token), soft delete, event, sessions. Then emails. */
+  private async closeOwnAccount(
+    caller: SelfCaller,
+    reauthToken: string | null,
+  ): Promise<{ deletedAt: string }> {
     const userId = caller.sub;
-    let saved: { row: RequestRow; person: Person };
-    try {
-      saved = await this.prisma.$transaction(async (tx) => {
-        await lockAccount(tx, userId);
-        const person = await this.person(tx, userId);
-        if (!person) throw new NotFoundException('User not found');
-        // Spec 0013, AC-3: before the reauth token is used
-        if ((await this.admins.standing(userId, tx)).suiteAdmin) {
-          throw isSuiteAdmin();
-        }
-        const pending = await tx.accountDeletionRequest.findFirst({
-          where: { userId, status: DeletionRequestStatus.PENDING },
-          select: { id: true },
-        });
-        if (pending) throw deletionPending();
-        const admins = await this.catalog.adminRoles(tx);
-        for (const system of adminSystems(person.roles, admins)) {
-          await assertAnotherAdmin(tx, userId, system);
-        }
+    const done = await this.prisma.$transaction(async (tx) => {
+      await lockAccount(tx, userId);
+      const person = await this.person(tx, userId);
+      if (!person) throw new NotFoundException('User not found');
+      if ((await this.admins.standing(userId, tx)).suiteAdmin) {
+        throw isSuiteAdmin();
+      }
+      const admins = await this.catalog.adminRoles(tx);
+      for (const system of adminSystems(person.roles, admins)) {
+        await assertAnotherAdmin(tx, userId, system);
+      }
+      if (reauthToken !== null) {
         await this.passwords.consumeReauthToken(
           tx,
-          typeof reauthToken === 'string' ? reauthToken : undefined,
+          reauthToken || undefined,
           userId,
           caller.sid,
           ReauthPurpose.ACCOUNT_DELETION,
         );
-        // Millisecond time from here, so the keyset cursor (ms) is exact
-        const row = await tx.accountDeletionRequest.create({
-          data: { userId, reason, requestedAt: new Date() },
-          select: REQUEST_SELECT,
-        });
-        await this.events.record(tx, {
-          userId,
-          actorId: userId,
-          type: AccountEventType.DELETION_REQUESTED,
-          sessionId: caller.sid,
-          meta: caller.meta,
-        });
-        return { row, person };
+      }
+      const now = new Date();
+      await tx.user.update({
+        where: { id: userId },
+        data: { deletedAt: now, isActive: false, lockedAt: null },
       });
-    } catch (error) {
-      if (isUniqueViolation(error)) throw deletionPending();
-      throw error;
-    }
+      // An old pending request (from before deletion was immediate) closes with it
+      await tx.accountDeletionRequest.updateMany({
+        where: { userId, status: DeletionRequestStatus.PENDING },
+        data: {
+          status: DeletionRequestStatus.APPROVED,
+          decidedById: userId,
+          decidedAt: now,
+        },
+      });
+      await this.events.record(tx, {
+        userId,
+        actorId: userId,
+        type: AccountEventType.DELETED,
+        reason: DELETION_REQUEST_REASON,
+        sessionId: caller.sid,
+        meta: caller.meta,
+      });
+      await this.sessions.endAllForUser(tx, userId, SessionEndReason.DELETED, {
+        endedById: userId,
+        ip: caller.meta.ip,
+      });
+      return { person, deletedAt: now };
+    });
 
-    const { row, person } = saved;
-    await this.send(userId, 'DELETION_REQUESTED', person.email, () =>
-      requestReceivedEmail({ name: person.name }),
+    const { person, deletedAt } = done;
+    const eraseAfter = this.eraseAfter(deletedAt);
+    await this.send(userId, 'ACCOUNT_DELETED_SELF', person.email, () =>
+      selfDeletedEmail({ name: person.name, eraseAfter }),
     );
-    const admins = await this.adminsOf(systemsOf(person.roles), [userId]);
-    for (const admin of admins) {
-      await this.send(admin.id, 'DELETION_REQUESTED_ADMIN', admin.email, () =>
-        requestForAdminsEmail({
+    const others = await this.adminsOf(systemsOf(person.roles), [userId]);
+    for (const admin of others) {
+      await this.send(admin.id, 'ACCOUNT_DELETED_SELF_ADMIN', admin.email, () =>
+        selfDeletedForAdminsEmail({
           adminName: admin.name,
           personName: person.name,
           personEmail: person.email,
-          reason,
         }),
       );
     }
-    return this.view(row, null);
+    return { deletedAt: deletedAt.toISOString() };
   }
 
   /** AC-6: the person's latest request, or null. */
@@ -385,220 +383,6 @@ export class DeletionService {
         },
       },
     });
-  }
-
-  /** AC-9: pending requests, or accounts in grace, of people holding a role in `system`. */
-  async list(
-    system: SystemType | null,
-    query: { view?: unknown; cursor?: unknown; limit?: unknown },
-  ): Promise<Page<DeletionRequestView> | Page<GraceItem>> {
-    const view = parseView(query.view);
-    const limit = parseLimit(query.limit);
-    if (query.cursor !== undefined && typeof query.cursor !== 'string') {
-      throw validationFailed('cursor must be text');
-    }
-    if (system === null) return this.listSuite(view, limit, query.cursor);
-    const after = query.cursor
-      ? decodeDeletionCursor(query.cursor, view)
-      : null;
-
-    if (view === 'pending') {
-      const rows = await this.prisma.accountDeletionRequest.findMany({
-        where: {
-          status: DeletionRequestStatus.PENDING,
-          user: { deletedAt: null, roles: { some: { system } } },
-          ...(after
-            ? {
-                OR: [
-                  { requestedAt: { gt: after.at } },
-                  { requestedAt: after.at, id: { gt: after.id } },
-                ],
-              }
-            : {}),
-        },
-        orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }],
-        take: limit + 1,
-        select: {
-          ...REQUEST_SELECT,
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              roles: { select: { system: true } },
-            },
-          },
-        },
-      });
-      const page = rows.slice(0, limit);
-      const last = page[page.length - 1];
-      return {
-        data: page.map((row) => ({
-          ...this.view(row, null),
-          user: {
-            id: row.user.id,
-            name: row.user.name,
-            email: row.user.email,
-            systems: systemsOf(row.user.roles),
-          },
-        })),
-        nextCursor:
-          rows.length > limit && last
-            ? encodeDeletionCursor('pending', last.requestedAt, last.id)
-            : null,
-      };
-    }
-
-    const users = await this.prisma.user.findMany({
-      where: {
-        deletedAt: { not: null },
-        erasedAt: null,
-        roles: { some: { system } },
-        ...(after
-          ? {
-              OR: [
-                { deletedAt: { gt: after.at } },
-                { deletedAt: after.at, id: { gt: after.id } },
-              ],
-            }
-          : {}),
-      },
-      orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }],
-      take: limit + 1,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        deletedAt: true,
-        deletionRequests: {
-          where: { status: DeletionRequestStatus.APPROVED },
-          orderBy: { requestedAt: 'desc' },
-          take: 1,
-          select: { id: true },
-        },
-      },
-    });
-    const page = users.slice(0, limit);
-    const last = page[page.length - 1];
-    return {
-      data: page.map((user) => ({
-        user: { id: user.id, name: user.name, email: user.email },
-        deletedAt: user.deletedAt!.toISOString(),
-        eraseAfter: this.eraseAfter(user.deletedAt!).toISOString(),
-        requestId: user.deletionRequests[0]?.id ?? null,
-      })),
-      nextCursor:
-        users.length > limit && last
-          ? encodeDeletionCursor('grace', last.deletedAt!, last.id)
-          : null,
-    };
-  }
-
-  /**
-   * AC-10, AC-11: soft deletes the account as an admin delete does, without `assertNotShared`
-   * (the request is the person's consent), and closes the request as APPROVED.
-   */
-  async approve(id: string, actor: AccountScope): Promise<DeletionRequestView> {
-    const done = await this.prisma.$transaction(async (tx) => {
-      const { person, userId } = await this.lockForDecision(tx, id, actor);
-      if (person.isActive) {
-        const admins = await this.catalog.adminRoles(tx);
-        for (const system of adminSystems(person.roles, admins)) {
-          await assertAnotherAdmin(tx, userId, system);
-        }
-      }
-      const now = new Date();
-      const decided = await tx.accountDeletionRequest.updateMany({
-        where: { id, status: DeletionRequestStatus.PENDING },
-        data: {
-          status: DeletionRequestStatus.APPROVED,
-          decidedById: actor.id,
-          decidedSystem: actor.system,
-          decidedAt: now,
-        },
-      });
-      if (decided.count !== 1) throw notPending();
-      await tx.user.update({
-        where: { id: userId },
-        data: { deletedAt: now, isActive: false, lockedAt: null },
-      });
-      await this.events.record(
-        tx,
-        change(userId, actor, AccountEventType.DELETED, {
-          reason: DELETION_REQUEST_REASON,
-        }),
-      );
-      await this.sessions.endAllForUser(tx, userId, SessionEndReason.DELETED, {
-        endedById: actor.id,
-        system: actor.system ?? undefined,
-        ip: actor.meta?.ip,
-      });
-      const row = await tx.accountDeletionRequest.findUniqueOrThrow({
-        where: { id },
-        select: REQUEST_SELECT,
-      });
-      return { row, person, deletedAt: now };
-    });
-
-    await this.notifyClosed(
-      { ...done.person, id: done.row.userId },
-      done.deletedAt,
-      actor,
-    );
-    // Spec 0013, AC-13: an approved deletion removes the person's admin roles
-    const admins = await this.catalog.adminRoles();
-    await this.alerts.send(
-      actor.id,
-      adminSystems(done.person.roles, admins).map((system) => ({
-        kind: 'ADMIN_ROLE_REMOVED' as const,
-        targetId: done.row.userId,
-        systems: [system],
-        roleSystem: system,
-      })),
-    );
-    return this.withUser(this.view(done.row, done.deletedAt), done.person);
-  }
-
-  /** AC-11, AC-12: rejects with a required note, and tells the person. */
-  async reject(
-    id: string,
-    rawNote: unknown,
-    actor: AccountScope,
-  ): Promise<DeletionRequestView> {
-    const note = cleanNote(rawNote);
-    const done = await this.prisma.$transaction(async (tx) => {
-      const { person, userId } = await this.lockForDecision(tx, id, actor);
-      const decided = await tx.accountDeletionRequest.updateMany({
-        where: { id, status: DeletionRequestStatus.PENDING },
-        data: {
-          status: DeletionRequestStatus.REJECTED,
-          decidedById: actor.id,
-          decidedSystem: actor.system,
-          decidedAt: new Date(),
-          decisionNote: note,
-        },
-      });
-      if (decided.count !== 1) throw notPending();
-      await this.events.record(
-        tx,
-        change(userId, actor, AccountEventType.DELETION_REJECTED, {
-          system: actor.system ?? undefined,
-        }),
-      );
-      const row = await tx.accountDeletionRequest.findUniqueOrThrow({
-        where: { id },
-        select: REQUEST_SELECT,
-      });
-      return { row, person };
-    });
-
-    await this.send(
-      done.row.userId,
-      'DELETION_REJECTED',
-      done.person.email,
-      () => requestRejectedEmail({ name: done.person.name, note }),
-    );
-    return this.withUser(this.view(done.row, null), done.person);
   }
 
   /**
@@ -669,107 +453,6 @@ export class DeletionService {
   }
 
   /**
-   * Spec 0013, AC-21: every pending request or account in grace, suite wide, each with `orphan`,
-   * orphans first, then oldest first. The lists are short, so they are read whole (up to
-   * `SUITE_LIST_MAX`) and paged by position.
-   */
-  private async listSuite(
-    view: View,
-    limit: number,
-    cursor: unknown,
-  ): Promise<Page<DeletionRequestView> | Page<GraceItem>> {
-    let offset = 0;
-    if (typeof cursor === 'string' && cursor) {
-      const parsed = /^o(\d{1,6})$/.exec(
-        Buffer.from(cursor, 'base64url').toString('utf8'),
-      );
-      if (!parsed) {
-        throw coded(
-          HttpStatus.BAD_REQUEST,
-          'INVALID_CURSOR',
-          'The cursor is not valid',
-        );
-      }
-      offset = Number(parsed[1]);
-    }
-    const nextCursor = (total: number) =>
-      offset + limit < total
-        ? Buffer.from(`o${offset + limit}`).toString('base64url')
-        : null;
-
-    if (view === 'pending') {
-      const rows = await this.prisma.accountDeletionRequest.findMany({
-        where: {
-          status: DeletionRequestStatus.PENDING,
-          user: { deletedAt: null },
-        },
-        orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }],
-        take: SUITE_LIST_MAX,
-        select: {
-          ...REQUEST_SELECT,
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              roles: {
-                where: { temporaryGrantId: null },
-                select: { system: true },
-              },
-            },
-          },
-        },
-      });
-      const orphans = await this.orphans(rows.map((row) => row.user));
-      const sorted = orphansFirst(rows, (row) => orphans.has(row.user.id));
-      return {
-        data: sorted.slice(offset, offset + limit).map((row) => ({
-          ...this.view(row, null),
-          user: {
-            id: row.user.id,
-            name: row.user.name,
-            email: row.user.email,
-            systems: systemsOf(row.user.roles),
-          },
-          orphan: orphans.has(row.user.id),
-        })),
-        nextCursor: nextCursor(sorted.length),
-      };
-    }
-
-    const users = await this.prisma.user.findMany({
-      where: { deletedAt: { not: null }, erasedAt: null },
-      orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }],
-      take: SUITE_LIST_MAX,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        deletedAt: true,
-        roles: { where: { temporaryGrantId: null }, select: { system: true } },
-        deletionRequests: {
-          where: { status: DeletionRequestStatus.APPROVED },
-          orderBy: { requestedAt: 'desc' },
-          take: 1,
-          select: { id: true },
-        },
-      },
-    });
-    const orphans = await this.orphans(users);
-    const sorted = orphansFirst(users, (user) => orphans.has(user.id));
-    return {
-      data: sorted.slice(offset, offset + limit).map((user) => ({
-        user: { id: user.id, name: user.name, email: user.email },
-        deletedAt: user.deletedAt!.toISOString(),
-        eraseAfter: this.eraseAfter(user.deletedAt!).toISOString(),
-        requestId: user.deletionRequests[0]?.id ?? null,
-        orphan: orphans.has(user.id),
-      })),
-      nextCursor: nextCursor(sorted.length),
-    };
-  }
-
-  /**
    * Spec 0013, Value sourcing "orphan": the person holds no role now, or no system they hold has
    * an active, not deleted admin other than them.
    */
@@ -798,30 +481,6 @@ export class DeletionService {
       if (!covered) result.add(person.id);
     }
     return result;
-  }
-
-  /**
-   * AC-11: the request's person, then their row lock, then the request row lock. 404 for a person
-   * outside the admin's system (or no such request), 403 on your own, 409 when not pending.
-   */
-  private async lockForDecision(
-    tx: Tx,
-    id: string,
-    actor: AccountScope,
-  ): Promise<{ person: Person; userId: string }> {
-    const head = await tx.accountDeletionRequest.findUnique({
-      where: { id },
-      select: { userId: true },
-    });
-    if (!head) throw new NotFoundException('Deletion request not found');
-    await lockAccount(tx, head.userId);
-    const [row] = await tx.$queryRaw<{ status: DeletionRequestStatus }[]>`
-      SELECT "status" FROM "account_deletion_requests" WHERE "id" = ${id}::uuid FOR UPDATE`;
-    const person = await this.person(tx, head.userId, true);
-    assertInScope(person, actor.system);
-    if (head.userId === actor.id) throw selfDecision();
-    if (row?.status !== DeletionRequestStatus.PENDING) throw notPending();
-    return { person, userId: head.userId };
   }
 
   private async person(
@@ -933,9 +592,4 @@ type Person = Prisma.UserGetPayload<{ select: typeof PERSON_SELECT }>;
 /** Each system once, sorted. */
 export function systemsOf(roles: { system: SystemType }[]): SystemType[] {
   return [...new Set(roles.map((r) => r.system))].sort();
-}
-
-/** Stable: orphans first, each group keeps its order (oldest first). */
-function orphansFirst<T>(rows: T[], isOrphan: (row: T) => boolean): T[] {
-  return [...rows.filter(isOrphan), ...rows.filter((row) => !isOrphan(row))];
 }
