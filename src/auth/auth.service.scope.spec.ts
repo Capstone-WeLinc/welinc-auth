@@ -100,6 +100,7 @@ function build(standings: Record<string, AdminStanding> = {}) {
   const sessions = {
     endAllForUser: jest.fn(() => Promise.resolve(0)),
   } as unknown as SessionService;
+  const alerts = fakeAdminAlerts();
   const service = new AuthService(
     db as unknown as PrismaService,
     {} as TokenService,
@@ -114,9 +115,9 @@ function build(standings: Record<string, AdminStanding> = {}) {
       new AccountEventsService(db as unknown as PrismaService, noGeo),
     ),
     fakeAdminStanding(standings),
-    fakeAdminAlerts(),
+    alerts,
   );
-  return { service, db, sessions };
+  return { service, db, sessions, alerts };
 }
 
 function changesWritten(db: ReturnType<typeof build>['db']) {
@@ -515,12 +516,16 @@ describe('welinc-auth system scoping', () => {
     };
 
     it('lets a system admin send a shared person a new temporary password', async () => {
-      const { service, db } = build();
+      const { service, db, alerts } = build();
       db.user.findFirst.mockResolvedValue(shared);
 
       await expect(
         service.sendPasswordCode(USER_ID, vrmsAdmin),
       ).resolves.toBeUndefined();
+      // The admin model: the person's system admins hear about it, admin or not
+      expect(alerts.sent).toEqual([
+        [vrmsAdmin.id, [{ kind: 'ADMIN_CODE_SENT', targetId: USER_ID }]],
+      ]);
     });
 
     it('lets a system admin unlock a shared person', async () => {

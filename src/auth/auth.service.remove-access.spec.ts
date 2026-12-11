@@ -158,6 +158,33 @@ describe('AuthService.removeAllAccess (who does what)', () => {
     );
   });
 
+  it('alerts ACCESS_REMOVED per system, plus the admin role line', async () => {
+    const { service, alerts } = build({
+      person: { isActive: true, roles: [VRMS_MECHANIC, BMS_ADMIN] },
+    });
+
+    await service.removeAllAccess(USER_ID, suite, 'token');
+
+    expect(alerts.sent[0][1]).toEqual([
+      expect.objectContaining({
+        kind: 'ADMIN_ROLE_REMOVED',
+        targetId: USER_ID,
+      }),
+      {
+        kind: 'ACCESS_REMOVED',
+        targetId: USER_ID,
+        systems: [SystemType.BMS],
+        roleSystem: SystemType.BMS,
+      },
+      {
+        kind: 'ACCESS_REMOVED',
+        targetId: USER_ID,
+        systems: [SystemType.VRMS],
+        roleSystem: SystemType.VRMS,
+      },
+    ]);
+  });
+
   it('always asks for the password again, and writes nothing without it', async () => {
     const { service, db, endAllForUser } = build({
       person: { isActive: true, roles: [VRMS_MECHANIC, BMS_ADMIN] },

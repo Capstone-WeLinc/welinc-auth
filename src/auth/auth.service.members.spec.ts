@@ -363,6 +363,24 @@ describe('AuthService.moveToRole (suite spec 0018, AC-14, AC-17)', () => {
     ]);
   });
 
+  it('alerts ROLES_CHANGED for a move between other roles (the admin model)', async () => {
+    const toChief = build({ people: [mechanic(A)] });
+    await toChief.service.moveToRole(
+      'CHIEF_MECHANIC',
+      [A],
+      undefined,
+      systemAdmin,
+    );
+    expect(toChief.alerts.sent[0][1]).toEqual([
+      {
+        kind: 'ROLES_CHANGED',
+        targetId: A,
+        systems: [SystemType.VRMS],
+        roleSystem: SystemType.VRMS,
+      },
+    ]);
+  });
+
   it('refuses a suite admin with NOT_SYSTEM_ADMIN, writing nothing', async () => {
     const bySuite = build({ people: [mechanic(A)] });
     expect(
