@@ -47,6 +47,14 @@ export class AdminSystemReauthDto extends AdminSystemDto {
   reauthToken?: string;
 }
 
+/** Who does what: a suite admin's body for removing a person from every system. */
+export class AdminReauthDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reauthToken?: string;
+}
+
 /**
  * The People filters the list and `GET users/facets` share (suite spec 0019, AC-21b): `system`
  * (the scope), search, statuses and `access`.
@@ -154,7 +162,7 @@ export class AdminUpdateUserDto extends UpdateUserDto {
   system!: SystemType;
 }
 
-export class AdminSetStatusDto extends AdminSystemDto {
+export class AdminSetStatusDto extends AdminSystemReauthDto {
   @IsBoolean()
   isActive!: boolean;
 }

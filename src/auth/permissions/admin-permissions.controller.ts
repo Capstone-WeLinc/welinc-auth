@@ -25,7 +25,7 @@ import {
 } from 'class-validator';
 import type { Response } from 'express';
 import { systemScope } from '../admin/admin-accounts.controller';
-import { notSuiteAdmin } from '../admin/admin-errors';
+import { notSystemAdmin } from '../admin/admin-errors';
 import {
   AdminSessionGuard,
   portalAdmin,
@@ -106,7 +106,7 @@ export class AdminPermissionsController {
   ) {
     res.setHeader('Cache-Control', 'no-store');
     const scope = systemScope(req, systemParam(raw));
-    return this.matrix.adminMatrix(scope.system, scope.suite === true);
+    return this.matrix.adminMatrix(scope.system, scope.suite !== true);
   }
 
   @ApiCookieRoute()
@@ -117,7 +117,7 @@ export class AdminPermissionsController {
       'UNKNOWN_ROLE',
       'VALIDATION_FAILED',
     ],
-    403: ['NOT_SUITE_ADMIN'],
+    403: ['NOT_ADMIN_OF_SYSTEM', 'NOT_SYSTEM_ADMIN'],
     404: ['NOT_FOUND'],
     409: ['ABOVE_ROLE_LEVEL', 'LOCKED_CELL', 'MATRIX_STALE'],
   })
@@ -129,8 +129,9 @@ export class AdminPermissionsController {
     @Req() req: AdminRequest,
   ) {
     const system = systemParam(raw);
+    // Who does what: the system's own admin edits its matrix; a suite admin reads it
+    if (systemScope(req, system).suite) throw notSystemAdmin();
     const caller = portalAdmin(req);
-    if (!caller.standing.suiteAdmin) throw notSuiteAdmin();
     return this.matrix.update(
       { id: caller.userId, name: caller.user.name, email: caller.user.email },
       system,

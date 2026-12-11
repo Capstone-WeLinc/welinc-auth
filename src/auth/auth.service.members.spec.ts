@@ -347,12 +347,12 @@ describe('AuthService.moveToRole (suite spec 0018, AC-14, AC-17)', () => {
       'CHIEF_MECHANIC',
       [A],
       undefined,
-      suiteActor,
+      systemAdmin,
     );
     expect(toChief.consumeReauthToken).not.toHaveBeenCalled();
   });
 
-  it('alerts like Change role: the admin role added, and every role a suite admin gives', async () => {
+  it('alerts like Change role: the admin role added', async () => {
     const toAdmin = build({
       people: [mechanic(A)],
       role: { is_system_admin: true, deleted_at: null },
@@ -361,20 +361,20 @@ describe('AuthService.moveToRole (suite spec 0018, AC-14, AC-17)', () => {
     expect(toAdmin.alerts.sent[0][1]).toEqual([
       expect.objectContaining({ kind: 'ADMIN_ROLE_ADDED', targetId: A }),
     ]);
+  });
 
+  it('refuses a suite admin with NOT_SYSTEM_ADMIN, writing nothing', async () => {
     const bySuite = build({ people: [mechanic(A)] });
-    await bySuite.service.moveToRole(
-      'CHIEF_MECHANIC',
-      [A],
-      undefined,
-      suiteActor,
-    );
-    expect(bySuite.alerts.sent[0][1]).toEqual([
-      expect.objectContaining({
-        kind: 'SUITE_ROLE_GIVEN',
-        targetId: A,
-        role: 'CHIEF_MECHANIC',
-      }),
-    ]);
+    expect(
+      await codeOf(
+        bySuite.service.moveToRole(
+          'CHIEF_MECHANIC',
+          [A],
+          undefined,
+          suiteActor,
+        ),
+      ),
+    ).toBe('NOT_SYSTEM_ADMIN');
+    expect(bySuite.db.userRoleAssignment.create).not.toHaveBeenCalled();
   });
 });

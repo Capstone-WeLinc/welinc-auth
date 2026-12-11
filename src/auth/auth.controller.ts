@@ -206,6 +206,7 @@ export class AuthController {
       'SELF_EMAIL',
       'SUITE_ADMIN_NO_ROLES',
       'TEMPORARY_ROLE',
+      'USE_STATUS_ROUTE',
       null,
     ],
   })
@@ -221,7 +222,9 @@ export class AuthController {
   @SystemAdmin()
   @ApiUserToken()
   @ApiErrorMap(VALIDATION, SYSTEM_ADMIN, NOT_FOUND, {
-    409: ['IS_SUITE_ADMIN', 'LAST_ADMIN', null],
+    400: ['UNKNOWN_ROLE'],
+    403: ['REAUTH_REQUIRED'],
+    409: ['IS_SUITE_ADMIN', 'LAST_ADMIN', 'ROLE_LIMIT', null],
   })
   @Patch('users/:id/status')
   updateUserStatus(

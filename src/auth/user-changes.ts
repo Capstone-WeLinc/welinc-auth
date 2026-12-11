@@ -23,6 +23,20 @@ export function rolesKey(roles: RoleAssignment[]): string {
     .join(',');
 }
 
+/** The reverse of `rolesKey`: `ADMIN@VRMS,MECHANIC@VMMS` back to assignments. */
+export function parseRolesKey(key: string): RoleAssignment[] {
+  return key
+    .split(',')
+    .filter((part) => part.includes('@'))
+    .map((part) => {
+      const at = part.lastIndexOf('@');
+      return {
+        role: part.slice(0, at),
+        system: part.slice(at + 1) as SystemType,
+      };
+    });
+}
+
 /**
  * The systems this user holds the admin role of (the catalog's `isSystemAdmin`, spec 0004
  * AC-14), sorted. Callers lock each system's admin rows in this order, so two writes that touch

@@ -583,7 +583,16 @@ describe('AuthService admin writes', () => {
         }),
       );
 
-      await service.updateUser(USER_ID, { isActive: false }, actor);
+      // A shared account's whole status: a suite admin's, on an admin account
+      jest.spyOn(service['admins'], 'standing').mockResolvedValue({
+        suiteAdmin: false,
+        adminOf: [SystemType.BMS, SystemType.VRMS],
+      });
+      await service.updateUser(
+        USER_ID,
+        { isActive: false },
+        { ...actor, suite: true },
+      );
 
       const locked = adminLocks(db).map((call) => call[1]);
       expect(locked).toEqual([SystemType.BMS, SystemType.VRMS]);

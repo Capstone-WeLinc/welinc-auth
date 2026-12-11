@@ -6,6 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SystemType } from '@prisma/client';
+import { notAnAdminAccount } from './admin/admin-errors';
+import type { AdminStanding } from './admin/admin-standing.service';
 import type { Actor } from './user-changes';
 import type { AdminRoles } from './roles/catalog.service';
 import type { RoleAssignment } from './roles/catalog.types';
@@ -149,6 +151,18 @@ export function assertNotAdminElsewhere(
       `This account is an admin in ${systems.join(', ')}. Send a reset code instead.`,
     );
   }
+}
+
+/**
+ * Who does what: a suite admin acts only on admin accounts (403 `NOT_AN_ADMIN_ACCOUNT`); a
+ * system admin acts on anyone of their system.
+ */
+export function assertSuiteMayAct(
+  actor: { suite?: boolean },
+  target: AdminStanding,
+): void {
+  const adminAccount = target.suiteAdmin || target.adminOf.length > 0;
+  if (actor.suite === true && !adminAccount) throw notAnAdminAccount();
 }
 
 /** 403 on deleting an account another system still uses (AC-28). */

@@ -43,6 +43,25 @@ export const notAdminOfSystem = () =>
 export const notSuiteAdmin = () =>
   coded(HttpStatus.FORBIDDEN, 'NOT_SUITE_ADMIN', 'This needs a suite admin');
 
+/** Who does what: adding people, roles and permissions belong to that system's own admin. */
+export const notSystemAdmin = () =>
+  coded(
+    HttpStatus.FORBIDDEN,
+    'NOT_SYSTEM_ADMIN',
+    "This is done by the system's own admin",
+  );
+
+/**
+ * Who does what: a suite admin acts only on admin accounts (the admin role in some system, or a
+ * suite admin); everyone else is their system admin's to manage.
+ */
+export const notAnAdminAccount = () =>
+  coded(
+    HttpStatus.FORBIDDEN,
+    'NOT_AN_ADMIN_ACCOUNT',
+    'Their system admin handles this.',
+  );
+
 /** AC-14b: only the suite admin changes their own email, through their profile. */
 export const suiteAdminSelfOnly = () =>
   coded(
@@ -131,3 +150,14 @@ export function isSuiteAdminNoRolesError(error: unknown): boolean {
     .join(' ');
   return text.includes('suite_admin_no_roles');
 }
+
+/**
+ * Who does what: a system admin turns the whole account off or on only for a person no other
+ * system uses; for a shared person the status route takes them off that one system.
+ */
+export const useStatusRoute = () =>
+  coded(
+    HttpStatus.CONFLICT,
+    'USE_STATUS_ROUTE',
+    'They use another system too. Use Deactivate to take them off yours.',
+  );
