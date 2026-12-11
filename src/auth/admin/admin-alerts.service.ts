@@ -18,14 +18,19 @@ export type AdminAlert = {
   kind: AdminAlertKind;
   /** The person the change is about; null for a matrix edit (AC-27), which is about a system. */
   targetId: string | null;
-  /** Whose admins get it: the systems concerned, or `ALL` (a suite admin target). */
-  systems: AlertSystems;
+  /**
+   * Whose admins get it: the systems concerned (one system for a change in that system only).
+   * Left out, the person's systems at send time.
+   */
+  systems?: AlertSystems;
   /** For role lines: the system whose admin role was added or removed. */
   roleSystem?: SystemType;
   /** A role other than the admin role (a suite admin's grant), by code. */
   role?: string;
   /** The person the line is about gets it too, even when no longer an admin (AC-13). */
   notifyTarget?: boolean;
+  /** The target counts as an admin account even if they no longer hold an admin role. */
+  adminTarget?: boolean;
   reason?: string | null;
   /** `PERMISSIONS_CHANGED`: how many cells the save changed. */
   cells?: number;
@@ -37,13 +42,43 @@ type Recipient = {
   email: string;
   suite: boolean;
   adminOf: Set<SystemType>;
+  /** The actor, or a removed suite admin told about their own removal: every line of the save. */
+  everyLine?: boolean;
 };
 
+/** Lines that make their target an admin account for the save, whatever they hold after it. */
+const ADMIN_LEVEL_KINDS: ReadonlySet<AdminAlertKind> = new Set([
+  'ADMIN_ROLE_ADDED',
+  'ADMIN_ROLE_REMOVED',
+  'SUITE_ADMIN_ADDED',
+  'SUITE_ADMIN_REMOVED',
+  'ADMIN_RECOVERY',
+]);
+
+/** About suite admin standing itself: suite admins only, never the person's system admins. */
+const SUITE_ONLY_KINDS: ReadonlySet<AdminAlertKind> = new Set([
+  'SUITE_ADMIN_ADDED',
+  'SUITE_ADMIN_REMOVED',
+  'ADMIN_RECOVERY',
+]);
+
 /**
- * Spec 0013, AC-13: alert emails after commit to every suite admin and the active admins of the
- * systems concerned, the actor included. One email per recipient per save, deduplicated; a
- * recipient sees only lines about systems they admin (a suite admin sees all). Never throws:
- * a failed lookup or email is logged and the save stands.
+ * AC-13 "the actor too, so they have a record": the actor (active, not deleted) gets every line of
+ * their save, even when the rule would not reach them (a suite admin acting on a non admin).
+ */
+const ACTOR_GETS_COPY = true;
+
+/** One line's audience: the systems whose admins get it, and whether suite admins do. */
+type Audience = { systems: Set<SystemType>; suite: boolean };
+
+/**
+ * Spec 0013, AC-13, under the admin model where system admins run their own people: alert emails
+ * after commit. A line about a person goes to the active admins of that person's systems (or of
+ * the systems the line names), the actor included; suite admins get it only when the person is an
+ * admin account (an admin role anywhere, a suite admin, or an admin level line about them in the
+ * same save). A line about no person (a matrix edit) goes to that system's admins and every
+ * suite admin. One email per recipient per save, deduplicated. Never throws: a failed lookup or
+ * email is logged and the save stands.
  */
 @Injectable()
 export class AdminAlertsService {
@@ -96,9 +131,47 @@ export class AdminAlertsService {
     ];
     const people = await this.prisma.user.findMany({
       where: { id: { in: [...targetIds, ...(actorId ? [actorId] : [])] } },
-      select: { id: true, name: true, email: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        isActive: true,
+        deletedAt: true,
+        suiteAdmin: { select: { userId: true } },
+        roles: { select: { role: true, system: true } },
+      },
     });
     const byId = new Map(people.map((p) => [p.id, p]));
+    const adminTargets = new Set(
+      targetIds.filter((id) => {
+        const person = byId.get(id);
+        return (
+          person?.suiteAdmin != null ||
+          person?.roles.some(
+            (r) => adminRole.get(r.system)?.code === r.role,
+          ) === true ||
+          alerts.some(
+            (a) =>
+              a.targetId === id &&
+              (a.adminTarget === true || ADMIN_LEVEL_KINDS.has(a.kind)),
+          )
+        );
+      }),
+    );
+    const audienceOf = (alert: AdminAlert): Audience => {
+      const target = alert.targetId ? byId.get(alert.targetId) : undefined;
+      const list =
+        alert.systems === 'ALL'
+          ? Object.values(SystemType)
+          : (alert.systems ??
+            (SUITE_ONLY_KINDS.has(alert.kind)
+              ? []
+              : (target?.roles.map((r) => r.system) ?? [])));
+      return {
+        systems: new Set(list),
+        suite: alert.targetId === null || adminTargets.has(alert.targetId),
+      };
+    };
 
     const lines = alerts.map((alert) => {
       const target = alert.targetId ? byId.get(alert.targetId) : undefined;
@@ -118,10 +191,13 @@ export class AdminAlertsService {
         reason: alert.reason ?? null,
         cells: alert.cells,
       };
-      return { alert, line };
+      return { alert, line, audience: audienceOf(alert) };
     });
 
-    const recipients = await this.recipients(alerts, adminRole);
+    const recipients = await this.recipients(
+      lines.map((l) => l.audience),
+      adminRole,
+    );
     // AC-13: a removed suite admin also hears about their own removal
     for (const alert of alerts) {
       if (!alert.notifyTarget || alert.targetId === null) continue;
@@ -132,8 +208,23 @@ export class AdminAlertsService {
         id: target.id,
         name: target.name,
         email: target.email,
-        suite: true,
+        suite: false,
         adminOf: new Set(),
+        everyLine: true,
+      });
+    }
+    const actor = actorId ? byId.get(actorId) : undefined;
+    const actorRecipient = recipients.find((r) => r.id === actorId);
+    if (ACTOR_GETS_COPY && actorRecipient) {
+      actorRecipient.everyLine = true;
+    } else if (ACTOR_GETS_COPY && actor?.isActive && actor.deletedAt === null) {
+      recipients.push({
+        id: actor.id,
+        name: actor.name,
+        email: actor.email,
+        suite: false,
+        adminOf: new Set(),
+        everyLine: true,
       });
     }
     const actorName = actorId
@@ -142,10 +233,10 @@ export class AdminAlertsService {
 
     for (const recipient of recipients) {
       const mine = lines.filter(
-        ({ alert }) =>
-          recipient.suite ||
-          alert.systems === 'ALL' ||
-          alert.systems.some((s) => recipient.adminOf.has(s)),
+        ({ audience }) =>
+          recipient.everyLine === true ||
+          (recipient.suite && audience.suite) ||
+          [...audience.systems].some((s) => recipient.adminOf.has(s)),
       );
       if (mine.length === 0) continue;
       this.queue(recipient, () =>
@@ -164,17 +255,17 @@ export class AdminAlertsService {
     }
   }
 
-  /** Suite admins plus the active admins of every system concerned, each once. */
+  /** The active admins of every system concerned, plus suite admins when a line is for them, each once. */
   private async recipients(
-    alerts: AdminAlert[],
+    audiences: Audience[],
     adminRole: Map<SystemType, { code: string }>,
   ): Promise<Recipient[]> {
     const concerned = new Set<SystemType>();
-    for (const alert of alerts) {
-      const list =
-        alert.systems === 'ALL' ? Object.values(SystemType) : alert.systems;
-      for (const s of list) concerned.add(s);
+    for (const audience of audiences) {
+      for (const s of audience.systems) concerned.add(s);
     }
+    const suite = audiences.some((a) => a.suite);
+    if (!suite && concerned.size === 0) return [];
     const roleFilters = [...concerned].flatMap((system) => {
       const role = adminRole.get(system);
       return role ? [{ system, role: role.code }] : [];
@@ -185,7 +276,7 @@ export class AdminAlertsService {
         isActive: true,
         deletedAt: null,
         OR: [
-          { suiteAdmin: { isNot: null } },
+          ...(suite ? [{ suiteAdmin: { isNot: null } }] : []),
           ...(roleFilters.length > 0
             ? [{ roles: { some: { OR: roleFilters } } }]
             : []),

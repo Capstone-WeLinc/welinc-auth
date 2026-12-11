@@ -20,7 +20,18 @@ export type AdminAlertKind =
   | 'ADMIN_RECOVERY'
   | 'SUITE_ROLE_GIVEN'
   | 'SUITE_ACCOUNT_CREATED'
-  | 'PERMISSIONS_CHANGED';
+  | 'PERMISSIONS_CHANGED'
+  // Events about anyone, admin or not (the admin model: system admins hear about their people)
+  | 'ACCOUNT_CREATED'
+  | 'ACCESS_GIVEN'
+  | 'ROLES_CHANGED'
+  | 'LOCKED_OUT'
+  | 'DEACTIVATED'
+  | 'REACTIVATED'
+  | 'SYSTEM_ACCESS_OFF'
+  | 'SYSTEM_ACCESS_ON'
+  | 'ACCESS_REMOVED'
+  | 'RESTORED';
 
 /** One line of an alert, already resolved to names. */
 export type AlertLine = {
@@ -74,6 +85,26 @@ function what(line: AlertLine): string {
       return `was given the ${role} role by a suite admin`;
     case 'SUITE_ACCOUNT_CREATED':
       return `had a new account made for ${line.systemName ?? 'a system'} by a suite admin`;
+    case 'ACCOUNT_CREATED':
+      return `had a new account made for ${line.systemName ?? 'a system'}`;
+    case 'ACCESS_GIVEN':
+      return `was given access to ${line.systemName ?? 'a system'}`;
+    case 'ROLES_CHANGED':
+      return `had their ${line.systemName ?? 'system'} roles changed`;
+    case 'LOCKED_OUT':
+      return 'was locked out after too many wrong passwords';
+    case 'DEACTIVATED':
+      return 'had their account deactivated';
+    case 'REACTIVATED':
+      return 'had their account reactivated';
+    case 'SYSTEM_ACCESS_OFF':
+      return `was given no access to ${line.systemName ?? 'a system'}`;
+    case 'SYSTEM_ACCESS_ON':
+      return `was given access to ${line.systemName ?? 'a system'} again`;
+    case 'ACCESS_REMOVED':
+      return `had their access to ${line.systemName ?? 'a system'} removed`;
+    case 'RESTORED':
+      return 'had their deleted account restored';
     case 'PERMISSIONS_CHANGED':
       // Worded whole in alertSentence: the line is about a system, not a person
       return 'changed permissions';
