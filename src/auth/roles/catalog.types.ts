@@ -53,6 +53,12 @@ export type PermissionDefinition = {
   label: string;
   /** 1 to 40 characters, the matrix section the key sits in. */
   group: string;
+  /**
+   * Optional, 1 to 40 characters: a smaller section inside the group, with its own switch on the
+   * Roles page (the group heading then has none). In a group, every key has one or none does, and
+   * the keys of one subgroup sit next to each other.
+   */
+  subgroup?: string;
   /** 1 to 300 characters. */
   description: string;
   /** Every role of the system, on or off. A new cell starts with this value. */

@@ -37,18 +37,68 @@ export const vrms: SystemDefinition = {
   // permissions.manage (account and matrix editing live in welinc-auth now). VRMS keeps the
   // keys, modules and CASL rules; a key VRMS adds must be added here too, Admin on and the
   // other roles off unless its spec says otherwise. Never rename a synced key.
+  // Tickets is split into subgroups, each with its own switch on the Roles page, so one press never
+  // hands out the override, unlock and approval powers along with daily work. A new Tickets key
+  // needs a subgroup, next to the others of that subgroup.
   permissions: [
     {
       key: 'ticket.view',
       label: 'See tickets assigned to you',
       group: 'Tickets',
+      subgroup: 'Daily work',
       description: 'Open and list the repair tickets you are assigned to.',
+      defaults: defaults(true, true, true),
+    },
+    {
+      // Suite spec 0018 child 0002, AC-33: the VRMS mechanic roster is everyone holding this
+      key: 'ticket.assignable',
+      label: 'Can be assigned tickets',
+      group: 'Tickets',
+      subgroup: 'Daily work',
+      description:
+        'Shows up in the mechanic list, so tickets can be assigned to you.',
+      defaults: defaults(false, true, true),
+    },
+    {
+      key: 'ticket.work',
+      label: 'Work your assigned tickets (status, steps, knowledge link)',
+      group: 'Tickets',
+      subgroup: 'Daily work',
+      description:
+        'Start work and send for verification, tick steps and link known fixes on your own tickets.',
+      defaults: defaults(false, true, true),
+    },
+    {
+      key: 'ticket.checklist.edit',
+      label: 'Edit ticket checklists',
+      group: 'Tickets',
+      subgroup: 'Daily work',
+      description:
+        "Add, reword, remove and reorder the steps on a ticket's issues. Without See every ticket, only on tickets assigned to you.",
+      defaults: defaults(true, true, true),
+    },
+    {
+      key: 'ticket.files.add',
+      label: 'Add vehicle photos and proof',
+      group: 'Tickets',
+      subgroup: 'Daily work',
+      description:
+        'Add vehicle photos and proof of completion on the tickets you can see.',
+      defaults: defaults(true, true, true),
+    },
+    {
+      key: 'ai.use',
+      label: 'Use AI diagnosis',
+      group: 'Tickets',
+      subgroup: 'Daily work',
+      description: 'Run AI diagnoses on tickets you can read, and rate them.',
       defaults: defaults(true, true, true),
     },
     {
       key: 'ticket.view_all',
       label: 'See every ticket',
       group: 'Tickets',
+      subgroup: 'Assigning and planning',
       description: 'Open and list every repair ticket, whoever is assigned.',
       defaults: defaults(true, true, false),
     },
@@ -56,37 +106,53 @@ export const vrms: SystemDefinition = {
       key: 'ticket.create',
       label: 'Create tickets and pick mechanics',
       group: 'Tickets',
+      subgroup: 'Assigning and planning',
       description: 'Open new repair tickets and assign mechanics to them.',
       defaults: defaults(true, false, false),
     },
     {
-      key: 'ticket.work',
-      label: 'Work your assigned tickets (status, steps, knowledge link)',
+      key: 'ticket.edit',
+      label: 'Edit ticket details and issues',
       group: 'Tickets',
+      subgroup: 'Assigning and planning',
       description:
-        'Start work and send for verification, tick steps and link known fixes on your own tickets.',
-      defaults: defaults(false, true, true),
-    },
-    {
-      key: 'ticket.administer',
-      label: 'Cancel tickets and make work moves on any ticket',
-      group: 'Tickets',
-      description:
-        'Cancel any open ticket, start work and send for verification on any ticket, and change its steps and known fixes.',
+        'Fix the driver, odometer, priority and account of a ticket, and add, reword or remove its issues.',
       defaults: defaults(true, false, false),
     },
     {
-      key: 'ticket.verify',
-      label: 'Verify or send back finished work',
+      key: 'ticket.assign',
+      label: 'Assign mechanics',
       group: 'Tickets',
+      subgroup: 'Assigning and planning',
       description:
-        'Close a ticket that is waiting for verification, or send it back with a comment. Never on a ticket you are assigned to.',
+        'Add, remove or swap the in house mechanics on any open ticket, and move a ticket to another garage.',
+      defaults: defaults(true, true, false),
+    },
+    {
+      // VRMS spec 0030, AC-8: Admin and Chief Mechanic on by default
+      key: 'ticket.due_date.edit',
+      label: 'Change due dates',
+      group: 'Tickets',
+      subgroup: 'Assigning and planning',
+      description:
+        "Set a ticket's due date by hand, or put it back to the automatic date.",
+      defaults: defaults(true, true, false),
+    },
+    {
+      // VRMS spec 0029, AC-11. VRMS spec 0046: Chiefs answer for their own garages
+      key: 'integration.respond',
+      label: 'Answer other systems',
+      group: 'Tickets',
+      subgroup: 'Assigning and planning',
+      description:
+        'Accept or reject VMMS referrals and answer BMS expedite requests for your garages, and retry failed deliveries (every garage only).',
       defaults: defaults(true, true, false),
     },
     {
       key: 'ticket.costs.view',
       label: 'See costs',
       group: 'Tickets',
+      subgroup: 'Costs and documents',
       description:
         'See parts, labor and total costs on tickets and in history.',
       defaults: defaults(true, true, false),
@@ -95,64 +161,25 @@ export const vrms: SystemDefinition = {
       key: 'ticket.costs.edit',
       label: 'Encode costs',
       group: 'Tickets',
+      subgroup: 'Costs and documents',
       description: 'Enter or change the costs of a ticket.',
       defaults: defaults(true, true, false),
     },
     {
-      key: 'ticket.assign',
-      label: 'Assign mechanics',
+      key: 'ticket.documents.add',
+      label: 'Add receipts and other documents',
       group: 'Tickets',
+      subgroup: 'Costs and documents',
       description:
-        'Add, remove or swap the in house mechanics on any open ticket, and move a ticket to another garage.',
+        'Add receipts and other documents on the tickets you can see. Needs See costs too.',
       defaults: defaults(true, true, false),
-    },
-    {
-      // Suite spec 0018 child 0002, AC-33: the VRMS mechanic roster is everyone holding this
-      key: 'ticket.assignable',
-      label: 'Can be assigned tickets',
-      group: 'Tickets',
-      description:
-        'Shows up in the mechanic list, so tickets can be assigned to you.',
-      defaults: defaults(false, true, true),
-    },
-    {
-      key: 'ticket.edit',
-      label: 'Edit ticket details and issues',
-      group: 'Tickets',
-      description:
-        'Fix the driver, odometer, priority and account of a ticket, and add, reword or remove its issues.',
-      defaults: defaults(true, false, false),
-    },
-    {
-      // VRMS spec 0030, AC-8: Admin and Chief Mechanic on by default
-      key: 'ticket.due_date.edit',
-      label: 'Change due dates',
-      group: 'Tickets',
-      description:
-        "Set a ticket's due date by hand, or put it back to the automatic date.",
-      defaults: defaults(true, true, false),
-    },
-    {
-      key: 'ticket.unlock',
-      label: 'Unlock closed tickets',
-      group: 'Tickets',
-      description: 'Reopen a closed or cancelled ticket for corrections.',
-      defaults: defaults(true, false, false),
-    },
-    {
-      // VRMS spec 0033, AC-1: Admin on, Chief Mechanic and Mechanic off by default
-      key: 'ticket.status.override',
-      label: 'Override ticket status',
-      group: 'Tickets',
-      description:
-        "Put a ticket into any status, with a reason, when the normal steps can't fix a mistake.",
-      defaults: defaults(true, false, false),
     },
     {
       // VRMS spec 0038, AC-2: Admin and Chief Mechanic on by default
       key: 'ticket.outsource',
       label: 'Handle outside shop jobs',
       group: 'Tickets',
+      subgroup: 'Outside shops',
       description:
         'Send a ticket to an outside shop, and bring it back in house.',
       defaults: defaults(true, true, false),
@@ -162,85 +189,86 @@ export const vrms: SystemDefinition = {
       key: 'ticket.outsource.costs',
       label: 'See and enter shop job money',
       group: 'Tickets',
+      subgroup: 'Outside shops',
       description:
         "See an outside shop job's authorized amount, final cost and receipts, set the authorized amount when sending, and close shop jobs.",
       defaults: defaults(true, true, false),
     },
     {
-      // VRMS spec 0038, AC-2: Admin only by default
-      key: 'ticket.outsource.approve',
-      label: 'Approve outside shop costs',
+      key: 'ticket.verify',
+      label: 'Verify or send back finished work',
       group: 'Tickets',
+      subgroup: 'Checking work',
       description:
-        'Approve or return an outside shop job whose cost needs approval. Never one you closed yourself.',
-      defaults: defaults(true, false, false),
+        'Close a ticket that is waiting for verification, or send it back with a comment. Never on a ticket you are assigned to.',
+      defaults: defaults(true, true, false),
     },
     {
       // VRMS spec 0049, AC-8: Admin and Chief Mechanic on by default (spec 0015's decision)
       key: 'ticket.hold.approve',
       label: 'Confirm or reject holds',
       group: 'Tickets',
+      subgroup: 'Checking work',
       description:
         'Confirm or reject a ticket put on hold, and put tickets on hold or resume them yourself. Never a hold you placed.',
       defaults: defaults(true, true, false),
-    },
-    {
-      key: 'ticket.checklist.edit',
-      label: 'Edit ticket checklists',
-      group: 'Tickets',
-      description:
-        "Add, reword, remove and reorder the steps on a ticket's issues. Without See every ticket, only on tickets assigned to you.",
-      defaults: defaults(true, true, true),
-    },
-    {
-      key: 'ticket.files.add',
-      label: 'Add vehicle photos and proof',
-      group: 'Tickets',
-      description:
-        'Add vehicle photos and proof of completion on the tickets you can see.',
-      defaults: defaults(true, true, true),
-    },
-    {
-      key: 'ticket.documents.add',
-      label: 'Add receipts and other documents',
-      group: 'Tickets',
-      description:
-        'Add receipts and other documents on the tickets you can see. Needs See costs too.',
-      defaults: defaults(true, true, false),
-    },
-    {
-      key: 'ticket.files.remove_any',
-      label: 'Remove anyone’s files',
-      group: 'Tickets',
-      description:
-        'Remove photos, proof and documents that someone else added, on the tickets you can see.',
-      defaults: defaults(true, true, false),
-      lockedRoles: ['MECHANIC'],
     },
     {
       // VRMS spec 0039, AC-27: never the holder's own entries; VRMS checks that
       key: 'ticket.time.manage',
       label: "Fix other people's time entries",
       group: 'Tickets',
+      subgroup: 'Checking work',
       description:
         'Stop, change, add or remove another person’s time on a ticket, with a reason.',
       defaults: defaults(true, true, false),
     },
     {
-      key: 'ai.use',
-      label: 'Use AI diagnosis',
+      key: 'ticket.files.remove_any',
+      label: 'Remove anyone’s files',
       group: 'Tickets',
-      description: 'Run AI diagnoses on tickets you can read, and rate them.',
-      defaults: defaults(true, true, true),
+      subgroup: 'Checking work',
+      description:
+        'Remove photos, proof and documents that someone else added, on the tickets you can see.',
+      defaults: defaults(true, true, false),
+      lockedRoles: ['MECHANIC'],
     },
     {
-      // VRMS spec 0029, AC-11. VRMS spec 0046: Chiefs answer for their own garages
-      key: 'integration.respond',
-      label: 'Answer other systems',
+      // VRMS spec 0038, AC-2: Admin only by default
+      key: 'ticket.outsource.approve',
+      label: 'Approve outside shop costs',
       group: 'Tickets',
+      subgroup: 'Overrides and approvals',
       description:
-        'Accept or reject VMMS referrals and answer BMS expedite requests for your garages, and retry failed deliveries (every garage only).',
-      defaults: defaults(true, true, false),
+        'Approve or return an outside shop job whose cost needs approval. Never one you closed yourself.',
+      defaults: defaults(true, false, false),
+    },
+    {
+      key: 'ticket.administer',
+      label: 'Cancel tickets and make work moves on any ticket',
+      group: 'Tickets',
+      subgroup: 'Overrides and approvals',
+      description:
+        'Cancel any open ticket, start work and send for verification on any ticket, and change its steps and known fixes.',
+      defaults: defaults(true, false, false),
+    },
+    {
+      key: 'ticket.unlock',
+      label: 'Unlock closed tickets',
+      group: 'Tickets',
+      subgroup: 'Overrides and approvals',
+      description: 'Reopen a closed or cancelled ticket for corrections.',
+      defaults: defaults(true, false, false),
+    },
+    {
+      // VRMS spec 0033, AC-1: Admin on, Chief Mechanic and Mechanic off by default
+      key: 'ticket.status.override',
+      label: 'Override ticket status',
+      group: 'Tickets',
+      subgroup: 'Overrides and approvals',
+      description:
+        "Put a ticket into any status, with a reason, when the normal steps can't fix a mistake.",
+      defaults: defaults(true, false, false),
     },
     {
       key: 'audit.view',

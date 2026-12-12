@@ -27,6 +27,8 @@ export type CurrentPermission = {
   key: string;
   label: string;
   group: string;
+  /** The section inside the group, or null when the group has none. */
+  subgroup: string | null;
   description: string;
   sortOrder: number;
   lockedRoles: string[];
@@ -81,6 +83,7 @@ function rowsOf(definitions: PermissionDefinition[]): PermissionRow[] {
     key: p.key,
     label: p.label,
     group: p.group,
+    subgroup: p.subgroup ?? null,
     description: p.description,
     sortOrder: index,
     lockedRoles: [...(p.lockedRoles ?? [])].sort(),
@@ -99,6 +102,7 @@ function sameRow(a: PermissionRow, b: PermissionRow): boolean {
   return (
     a.label === b.label &&
     a.group === b.group &&
+    a.subgroup === b.subgroup &&
     a.description === b.description &&
     a.sortOrder === b.sortOrder &&
     sameList(a.lockedRoles, b.lockedRoles) &&
@@ -160,6 +164,9 @@ export function permissionFileErrors(definition: SystemDefinition): string[] {
     for (const e of [
       textError(system, key, 'label', p.label, LABEL_MAX),
       textError(system, key, 'group', p.group, GROUP_MAX),
+      p.subgroup === undefined
+        ? null
+        : textError(system, key, 'subgroup', p.subgroup, GROUP_MAX),
       textError(system, key, 'description', p.description, DESCRIPTION_MAX),
     ]) {
       if (e) errors.push(e);
@@ -196,6 +203,46 @@ export function permissionFileErrors(definition: SystemDefinition): string[] {
         errors.push(
           `${system} permission ${key}: the lock names ${role}, which ${system} doesn't have`,
         );
+    }
+  }
+  errors.push(...subgroupErrors(system, permissions));
+  return errors;
+}
+
+/**
+ * Subgroups: in a group every key has one or none does (a key without one would have no switch),
+ * and a subgroup's keys sit next to each other, so the page shows catalog order.
+ */
+function subgroupErrors(
+  system: SystemType,
+  permissions: PermissionDefinition[],
+): string[] {
+  const errors: string[] = [];
+  const byGroup = new Map<string, PermissionDefinition[]>();
+  for (const p of permissions) {
+    const list = byGroup.get(p.group) ?? [];
+    list.push(p);
+    byGroup.set(p.group, list);
+  }
+  for (const [group, list] of byGroup) {
+    const without = list.filter((p) => p.subgroup === undefined);
+    if (without.length > 0 && without.length < list.length) {
+      errors.push(
+        `${system} group ${group}: every key needs a subgroup once one has, missing on ${without.map((p) => p.key).join(', ')}`,
+      );
+      continue;
+    }
+    const done = new Set<string>();
+    let current: string | undefined;
+    for (const p of list) {
+      if (p.subgroup === undefined || p.subgroup === current) continue;
+      if (current !== undefined) done.add(current);
+      if (done.has(p.subgroup)) {
+        errors.push(
+          `${system} group ${group}: the keys of subgroup ${p.subgroup} must sit next to each other (${p.key})`,
+        );
+      }
+      current = p.subgroup;
     }
   }
   return errors;

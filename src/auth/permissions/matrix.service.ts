@@ -33,6 +33,8 @@ export type AdminMatrix = {
     key: string;
     label: string;
     group: string;
+    /** The section inside the group, or null when the group has none. */
+    subgroup: string | null;
     description: string;
     lockedRoles: string[];
   }[];
@@ -98,6 +100,7 @@ export class MatrixService {
           key: true,
           label: true,
           group: true,
+          subgroup: true,
           description: true,
           lockedRoles: true,
         },
