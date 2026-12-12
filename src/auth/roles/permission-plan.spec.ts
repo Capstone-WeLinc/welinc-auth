@@ -56,6 +56,7 @@ function row(
     key: p.key,
     label: p.label,
     group: p.group,
+    subgroup: p.subgroup ?? null,
     description: p.description,
     sortOrder,
     lockedRoles,
@@ -105,6 +106,70 @@ describe('permissionFileErrors (AC-25)', () => {
       expect.stringContaining('listed twice'),
       expect.stringContaining('dotted lower case'),
     ]);
+  });
+
+  it('refuses a bad subgroup, a group where only some keys have one, and a split subgroup', () => {
+    const work = { ...view, key: 'ticket.work', subgroup: 'Daily work' };
+    const costs = { ...view, key: 'ticket.costs.view', subgroup: 'Costs' };
+    expect(
+      permissionFileErrors(
+        system([{ ...view, subgroup: 'Daily work' }, work, costs, locked]),
+      ),
+    ).toEqual([]);
+    expect(
+      permissionFileErrors(system([{ ...view, subgroup: '' }, work])),
+    ).toEqual([expect.stringContaining('subgroup must be 1 to 40 characters')]);
+    expect(
+      permissionFileErrors(system([{ ...view, subgroup: 'x'.repeat(41) }])),
+    ).toEqual([expect.stringContaining('subgroup must be 1 to 40 characters')]);
+    expect(permissionFileErrors(system([view, work]))).toEqual([
+      'VRMS group Tickets: every key needs a subgroup once one has, missing on ticket.view',
+    ]);
+    expect(
+      permissionFileErrors(
+        system([{ ...view, subgroup: 'Daily work' }, costs, work]),
+      ),
+    ).toEqual([
+      'VRMS group Tickets: the keys of subgroup Daily work must sit next to each other (ticket.work)',
+    ]);
+  });
+
+  it('puts every VRMS Tickets key in a subgroup, and keeps the powers apart from daily work', () => {
+    const vrms = CATALOG.find((d) => d.system === 'VRMS')!;
+    const tickets = (vrms.permissions ?? []).filter(
+      (p) => p.group === 'Tickets',
+    );
+    expect(tickets).toHaveLength(25);
+    const subgroups = new Map<string, string[]>();
+    for (const p of tickets) {
+      expect(p.subgroup).toBeDefined();
+      subgroups.set(p.subgroup!, [
+        ...(subgroups.get(p.subgroup!) ?? []),
+        p.key,
+      ]);
+    }
+    expect([...subgroups.keys()]).toEqual([
+      'Daily work',
+      'Assigning and planning',
+      'Costs and documents',
+      'Outside shops',
+      'Checking work',
+      'Overrides and approvals',
+    ]);
+    expect(subgroups.get('Overrides and approvals')).toEqual([
+      'ticket.outsource.approve',
+      'ticket.administer',
+      'ticket.unlock',
+      'ticket.status.override',
+    ]);
+    // Closing a shop job and approving its cost never come on in one press
+    expect(subgroups.get('Outside shops')).not.toContain(
+      'ticket.outsource.approve',
+    );
+    // Other groups have no subgroups
+    for (const p of vrms.permissions ?? []) {
+      if (p.group !== 'Tickets') expect(p.subgroup).toBeUndefined();
+    }
   });
 
   // covers: suite spec 0024 AC-2, AC-11
@@ -506,5 +571,40 @@ describe('planPermissionSync and role ceilings (suite spec 0024, AC-6)', () => {
       ['audit.view', true],
     ]);
     expect(plan.bump).toBe(true);
+  });
+  it('writes a subgroup that is new or changed, and moves no cell', () => {
+    const def: SystemDefinition = {
+      ...ceilingDef,
+      permissions: ceilingDef.permissions!.map((p) =>
+        p.group === 'Tickets' ? { ...p, subgroup: 'Daily work' } : p,
+      ),
+    };
+    const cells = def.permissions!.flatMap((p) =>
+      def.roles.map((r) => cell(r.code, p.key, p.defaults[r.code])),
+    );
+    // Rows synced before subgroups existed read null
+    const plan = planPermissionSync(def, {
+      permissions: syncedPerms(),
+      cells,
+    });
+    expect(plan.upserts.map((p) => [p.key, p.subgroup])).toEqual(
+      def
+        .permissions!.filter((p) => p.group === 'Tickets')
+        .map((p) => [p.key, 'Daily work']),
+    );
+    expect(plan.upserts.every((p) => p.group === 'Tickets')).toBe(true);
+    expect(plan.cellInserts).toEqual([]);
+    expect(plan.cellResets).toEqual([]);
+    expect(plan.ceilingOffs).toEqual([]);
+    expect(plan.changes).toEqual([]);
+
+    // Synced again: nothing to write
+    const again = planPermissionSync(def, {
+      permissions: def.permissions!.map((p, i) =>
+        row(p, i, [...(p.lockedRoles ?? [])].sort()),
+      ),
+      cells,
+    });
+    expect(again.bump).toBe(false);
   });
 });

@@ -159,6 +159,9 @@ model SystemPermission {
   key         String           @db.VarChar(60)
   label       String           @db.VarChar(100)
   group       String           @db.VarChar(40)
+  // Optional section inside the group, with its own switch on the Roles page; written only by
+  // catalog:sync, null when the group has none
+  subgroup    String?          @db.VarChar(40)
   description String           @db.VarChar(300)
   // Position in the catalog file (display order)
   sortOrder   Int              @map("sort_order")

@@ -76,6 +76,7 @@ async function main(): Promise<CatalogPlan> {
               key: true,
               label: true,
               group: true,
+              subgroup: true,
               description: true,
               sortOrder: true,
               lockedRoles: true,

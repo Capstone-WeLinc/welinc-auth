@@ -42,6 +42,11 @@ export type RolePermissionView = {
   key: string;
   label: string;
   description: string;
+  /**
+   * The section inside the group, in catalog order, or null when the group has none. The portal
+   * puts one switch on each subgroup and none on a group that has them.
+   */
+  subgroup: string | null;
   lockedRoles: string[];
   defaultRoles: string[];
   /** Suite spec 0024, AC-7: true when only a locked (admin) role may hold this key. */
@@ -147,6 +152,7 @@ export class RolesAdminService {
             key: true,
             label: true,
             group: true,
+            subgroup: true,
             description: true,
             lockedRoles: true,
             defaultRoles: true,
@@ -219,6 +225,7 @@ export class RolesAdminService {
         key: p.key,
         label: p.label,
         description: p.description,
+        subgroup: p.subgroup ?? null,
         lockedRoles: p.lockedRoles ?? [],
         defaultRoles: p.defaultRoles ?? [],
         adminOnly: p.adminOnly === true,

@@ -32,6 +32,7 @@ function build() {
       key: 'ticket.view',
       label: 'See tickets',
       group: 'Tickets',
+      subgroup: 'Daily work',
       description: 'Open your tickets.',
       lockedRoles: [],
       defaultRoles: ['ADMIN', 'MECHANIC'],
@@ -50,6 +51,7 @@ function build() {
       key: 'ticket.assign',
       label: 'Assign mechanics',
       group: 'Tickets',
+      subgroup: 'Assigning and planning',
       description: 'Pick who works a ticket.',
       lockedRoles: [],
       defaultRoles: ['ADMIN'],
@@ -59,6 +61,7 @@ function build() {
       key: 'ticket.files.remove_any',
       label: "Remove anyone's files",
       group: 'Tickets',
+      subgroup: 'Checking work',
       description: 'Remove files.',
       lockedRoles: ['MECHANIC'],
       defaultRoles: ['ADMIN'],
@@ -180,11 +183,18 @@ describe('RolesAdminService.page (AC-17)', () => {
       key: 'audit.view',
       label: 'See the audit trail',
       description: 'Read who did what.',
+      subgroup: null,
       lockedRoles: ['ADMIN'],
       defaultRoles: ['ADMIN'],
       adminOnly: true,
     });
     expect(page.groups[0].permissions[0].adminOnly).toBe(false);
+    // Subgroups ride on each permission, in catalog order; a group without them reads null
+    expect(page.groups[0].permissions.map((p) => p.subgroup)).toEqual([
+      'Daily work',
+      'Assigning and planning',
+      'Checking work',
+    ]);
     // Suite spec 0024, AC-7: ceiling, adminOnlyHeld, and blocked map
     expect(
       page.roles.map((r) => ({
