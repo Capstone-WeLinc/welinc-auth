@@ -271,6 +271,16 @@ export const vrms: SystemDefinition = {
       defaults: defaults(true, false, false),
     },
     {
+      // VRMS spec 0052, AC-28: the only way to remove a photo from the VMMS inspection
+      key: 'ticket.files.remove_vmms',
+      label: 'Remove photos from VMMS',
+      group: 'Tickets',
+      subgroup: 'Overrides and approvals',
+      description: 'Remove a photo from the VMMS inspection, with a reason.',
+      defaults: defaults(true, false, false),
+      lockedRoles: ['MECHANIC'],
+    },
+    {
       key: 'audit.view',
       label: 'See the audit log',
       group: 'Records',

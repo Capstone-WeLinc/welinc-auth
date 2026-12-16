@@ -73,6 +73,7 @@ describe('seedClients', () => {
           'vehicle.retire.write',
           'repair.repeat.write',
           'vehicle.register.write',
+          'repair.referral-photo.read',
         ],
         BMS: ['schedule.read', 'repair.update.write'],
       },
