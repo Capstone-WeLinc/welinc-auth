@@ -139,7 +139,7 @@ describe('permissionFileErrors (AC-25)', () => {
     const tickets = (vrms.permissions ?? []).filter(
       (p) => p.group === 'Tickets',
     );
-    expect(tickets).toHaveLength(25);
+    expect(tickets).toHaveLength(26);
     const subgroups = new Map<string, string[]>();
     for (const p of tickets) {
       expect(p.subgroup).toBeDefined();
@@ -161,6 +161,7 @@ describe('permissionFileErrors (AC-25)', () => {
       'ticket.administer',
       'ticket.unlock',
       'ticket.status.override',
+      'ticket.files.remove_vmms',
     ]);
     // Closing a shop job and approving its cost never come on in one press
     expect(subgroups.get('Outside shops')).not.toContain(

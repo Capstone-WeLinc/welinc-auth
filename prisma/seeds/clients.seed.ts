@@ -51,6 +51,8 @@ const VRMS_SCOPES = {
     'vehicle.retire.write',
     'repair.repeat.write',
     'vehicle.register.write',
+    // VRMS spec 0052, AC-34: route 18, the photos a referral listed
+    'repair.referral-photo.read',
   ],
   BMS: ['schedule.read', 'repair.update.write'],
 };
