@@ -117,6 +117,8 @@ export const CLIENTS: ClientDefinition[] = [
       ...DIRECTORY,
       VMMS: [
         'fleet.read',
+        // Root spec 0025: read-only trip-specific vehicle eligibility.
+        'fleet.trip-eligibility.read',
         'maintenance.schedule.read',
         'vehicle.odometer.evidence.write',
         'maintenance.utilization.write',

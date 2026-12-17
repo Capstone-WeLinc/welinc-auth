@@ -102,6 +102,7 @@ describe('seedClients', () => {
         AUTH: ['directory.read', 'directory.contact'],
         VMMS: [
           'fleet.read',
+          'fleet.trip-eligibility.read',
           'maintenance.schedule.read',
           'vehicle.odometer.evidence.write',
           'maintenance.utilization.write',
