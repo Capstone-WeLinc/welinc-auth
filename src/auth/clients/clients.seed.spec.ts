@@ -93,7 +93,11 @@ describe('seedClients', () => {
           'fleet.change.write',
           'retirement.decision.write',
         ],
-        BMS: ['fleet.availability.write', 'fleet.change.write'],
+        BMS: [
+          'fleet.availability.write',
+          'fleet.change.write',
+          'fleet.in-transit.read',
+        ],
       },
       allowedRoles: { VMMS: ['ADMIN', 'OPERATIONS'] },
     });

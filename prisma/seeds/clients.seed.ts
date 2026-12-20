@@ -97,7 +97,12 @@ export const CLIENTS: ClientDefinition[] = [
         // VRMS spec 0029 child 0005, AC-33: the answer to a retirement request
         'retirement.decision.write',
       ],
-      BMS: ['fleet.availability.write', 'fleet.change.write'],
+      // Root spec 0026: read-only list of trucks BMS has on a started trip, shown by VMMS as In Transit.
+      BMS: [
+        'fleet.availability.write',
+        'fleet.change.write',
+        'fleet.in-transit.read',
+      ],
     },
     // Suite spec 0014, AC-1: the web app is for office roles; mechanics use vmms-mobile
     allowedRoles: { VMMS: ['ADMIN', 'OPERATIONS'] },
