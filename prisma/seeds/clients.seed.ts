@@ -117,8 +117,8 @@ export const CLIENTS: ClientDefinition[] = [
     userAudiences: ['BMS'],
     // Suite spec 0014, AC-10: BMS reads the VMMS fleet API; suite spec 0020 adds the Flow B schedule feed.
     // VRMS spec 0029, AC-26: the active repair read and expedite requests to VRMS.
-    // Flow D is the only approved VMMS operational handoff for the current staging rollout.
-    // Add E/F scopes only when their contracts and rollout gates are separately approved.
+    // Flows D (trip odometer) and F.1 (pre-trip defects) are the approved VMMS operational handoffs for the
+    // current staging rollout. Add the E scope only when its contract and rollout gates are separately approved.
     serviceScopes: {
       ...DIRECTORY,
       VMMS: [
@@ -127,6 +127,7 @@ export const CLIENTS: ClientDefinition[] = [
         'fleet.trip-eligibility.read',
         'maintenance.schedule.read',
         'vehicle.odometer.evidence.write',
+        'maintenance.inspection-defect.write',
       ],
       VRMS: ['repair.status.read', 'repair.expedite.write'],
     },
