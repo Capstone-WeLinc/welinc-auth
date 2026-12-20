@@ -143,6 +143,27 @@ describe('catalog files', () => {
       isBuiltIn: true,
     }));
 
+    // the migrations say VMMS; the name people read is VMMMS, which the sync writes over them
+    const renamed = <
+      T extends {
+        system?: string;
+        code: string;
+        name: string;
+        description: string;
+      },
+    >(
+      row: T,
+    ): T => ({
+      ...row,
+      name:
+        row.code === 'VMMS'
+          ? 'Vehicle Maintenance & Monitoring Management System'
+          : row.name,
+      description: row.description.replace(/\bVMMS\b/g, 'VMMMS'),
+    });
+    systems.splice(0, systems.length, ...systems.map(renamed));
+    roles.splice(0, roles.length, ...roles.map(renamed));
+
     const plan = planCatalogSync(CATALOG, ALL, { systems, roles }, []);
 
     expect(plan.errors).toEqual([]);

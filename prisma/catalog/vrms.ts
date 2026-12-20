@@ -145,7 +145,7 @@ export const vrms: SystemDefinition = {
       group: 'Tickets',
       subgroup: 'Assigning and planning',
       description:
-        'Accept or reject VMMS referrals and answer BMS expedite requests for your garages, and retry failed deliveries (every garage only).',
+        'Accept or reject VMMMS referrals and answer BMS expedite requests for your garages, and retry failed deliveries (every garage only).',
       defaults: defaults(true, true, false),
     },
     {
@@ -273,10 +273,10 @@ export const vrms: SystemDefinition = {
     {
       // VRMS spec 0052, AC-28: the only way to remove a photo from the VMMS inspection
       key: 'ticket.files.remove_vmms',
-      label: 'Remove photos from VMMS',
+      label: 'Remove photos from VMMMS',
       group: 'Tickets',
       subgroup: 'Overrides and approvals',
-      description: 'Remove a photo from the VMMS inspection, with a reason.',
+      description: 'Remove a photo from the VMMMS inspection, with a reason.',
       defaults: defaults(true, false, false),
       lockedRoles: ['MECHANIC'],
     },
