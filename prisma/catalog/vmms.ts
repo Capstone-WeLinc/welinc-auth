@@ -4,14 +4,14 @@ import type { SystemDefinition } from '../../src/auth/roles/catalog.types';
 // display order and power order; never change a code once synced, add a new one instead.
 export const vmms: SystemDefinition = {
   system: 'VMMS',
-  name: 'Vehicle Maintenance Management System',
+  name: 'Vehicle Maintenance & Monitoring Management System',
   description: 'Vehicles, maintenance and fleet upkeep',
   maxRolesPerUser: 1,
   roles: [
     {
       code: 'ADMIN',
       name: 'Admin',
-      description: 'Manages VMMS users and settings',
+      description: 'Manages VMMMS users and settings',
       isSystemAdmin: true,
     },
     {
