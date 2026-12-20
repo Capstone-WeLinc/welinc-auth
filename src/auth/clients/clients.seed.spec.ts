@@ -109,6 +109,7 @@ describe('seedClients', () => {
           'fleet.trip-eligibility.read',
           'maintenance.schedule.read',
           'vehicle.odometer.evidence.write',
+          'maintenance.utilization.write',
           'maintenance.inspection-defect.write',
         ],
         VRMS: ['repair.status.read', 'repair.expedite.write'],
