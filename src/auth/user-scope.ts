@@ -154,6 +154,22 @@ export function assertNotAdminElsewhere(
 }
 
 /**
+ * 403 on an email change when the person uses a system the caller is not an admin of. Whoever
+ * holds the address can reset the password, so a new one hands over the whole account.
+ */
+export function assertAdminsEverySystem(
+  used: SystemType[],
+  admined: SystemType[],
+): void {
+  const others = [...new Set(used.filter((s) => !admined.includes(s)))].sort();
+  if (others.length > 0) {
+    throw new ForbiddenException(
+      `This account is also used in ${others.join(', ')}. Only its owner can change the email, from their profile.`,
+    );
+  }
+}
+
+/**
  * Who does what: a suite admin acts only on admin accounts (403 `NOT_AN_ADMIN_ACCOUNT`); a
  * system admin acts on anyone of their system.
  */
