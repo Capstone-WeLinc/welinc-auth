@@ -290,14 +290,16 @@ export class CodeService {
   /**
    * AC-4: check a code. The lookup, `argon2.verify` and the attempt count run in one transaction
    * holding the user row and then the code row, so parallel guesses count one by one. `precheck`
-   * runs first and may throw (nothing is counted then). A right code is marked used when `consume`
+   * runs first, before that transaction opens, and may throw (nothing is counted then); it may
+   * write on its own connection (a refused sign in is recorded), which it could not do while this
+   * transaction held the user row. A right code is marked used when `consume`
    * is set, and `onRight` runs in the same transaction.
    */
   async check<T = undefined>(input: {
     target: CheckTarget;
     code: string;
     consume: boolean;
-    precheck?: (tx: Tx, row: VerificationCode) => Promise<void>;
+    precheck?: (row: VerificationCode) => Promise<void>;
     onRight?: (tx: Tx, row: VerificationCode) => Promise<T>;
     /** Spec 0011: where the try came from, for `CODE_RETIRED` and `CODE_USED`. */
     meta?: RequestMeta;
@@ -316,6 +318,15 @@ export class CodeService {
     });
     if (!candidate) return { kind: 'dead', reason: 'expired' };
 
+    if (input.precheck) {
+      const first = await this.prisma.verificationCode.findUnique({
+        where: { id: candidate.id },
+      });
+      if (first && !first.usedAt && first.expiresAt > new Date()) {
+        await input.precheck(first);
+      }
+    }
+
     return this.prisma.$transaction(async (tx): Promise<CheckResult<T>> => {
       await lockAccount(tx, candidate.userId);
       await tx.$queryRaw`SELECT id FROM verification_codes WHERE id = ${candidate.id}::uuid FOR UPDATE`;
@@ -326,8 +337,6 @@ export class CodeService {
       if (!row || row.usedAt || row.expiresAt <= now) {
         return { kind: 'dead', reason: 'expired' };
       }
-      await input.precheck?.(tx, row);
-
       if (!(await argon2.verify(row.codeHash, normalizeCode(input.code)))) {
         const attempts = row.attempts + 1;
         const retire = attempts >= MAX_ATTEMPTS;
