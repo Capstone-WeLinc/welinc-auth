@@ -482,7 +482,8 @@ export class AuthService {
     // an optional dep. Skipped until all passwords are migrated.
 
     const user = await this.prisma.user.findFirst({
-      where: { email: dto.email, deletedAt: null },
+      // Stored addresses are lowercase, so a typed capital letter still finds the account
+      where: { email: dto.email.trim().toLowerCase(), deletedAt: null },
       select: {
         id: true,
         name: true,
@@ -3100,6 +3101,13 @@ export class AuthService {
     if (dto.newPassword !== dto.confirmPassword) {
       throw new BadRequestException(
         'New password and confirm password do not match',
+      );
+    }
+    if (!STRONG_PASSWORD.test(dto.newPassword)) {
+      throw coded(
+        HttpStatus.BAD_REQUEST,
+        'WEAK_PASSWORD',
+        STRONG_PASSWORD_MESSAGE,
       );
     }
 

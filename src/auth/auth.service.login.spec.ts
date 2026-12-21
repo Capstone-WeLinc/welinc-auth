@@ -105,7 +105,7 @@ describe('AuthService.checkCredentials', () => {
       fakeAdminStanding(),
       fakeAdminAlerts(),
     );
-    return { service, events, account, update };
+    return { service, events, account, update, findFirst };
   }
 
   const both = [
@@ -128,6 +128,36 @@ describe('AuthService.checkCredentials', () => {
     });
     // SIGNED_IN comes with the session, not from the password check
     expect(events).toEqual([]);
+  });
+
+  it('finds the account when the email is typed with capital letters', async () => {
+    const { service, findFirst } = build(both);
+    await service.checkCredentials(
+      { email: ' Pedro@WeLinc.com', password: 'secret123' },
+      meta,
+    );
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { email: 'pedro@welinc.com', deletedAt: null },
+      }),
+    );
+  });
+
+  it('refuses a weak new password on change password', async () => {
+    const { service, update } = build(both);
+    await expect(
+      service.changeOwnPassword(
+        'user-1',
+        {
+          currentPassword: 'secret123',
+          newPassword: '123456',
+          confirmPassword: '123456',
+        },
+        'sid-1',
+        meta,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'WEAK_PASSWORD' } });
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('leaves the no system check to the caller (spec 0007, AC-3)', async () => {
