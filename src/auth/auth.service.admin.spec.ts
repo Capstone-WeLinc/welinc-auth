@@ -72,7 +72,10 @@ function managedRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function build(env: Record<string, string | undefined> = {}) {
+function build(
+  env: Record<string, string | undefined> = {},
+  codeRequired = false,
+) {
   const db = {
     user: {
       findFirst: fn(),
@@ -161,7 +164,7 @@ function build(env: Record<string, string | undefined> = {}) {
       db as unknown as PrismaService,
       new AccountEventsService(db as unknown as PrismaService, noGeo),
     ),
-    fakeAdminStanding(),
+    fakeAdminStanding({}, codeRequired),
     alerts,
   );
   return {
@@ -1216,6 +1219,7 @@ describe('AuthService password emails and reset', () => {
       email: 'admin@welinc.com',
       sid: 'sid-admin',
       roles: [{ role: 'ADMIN', system: SystemType.VRMS }],
+      signInCodeAt: NOW,
     };
 
     it.each([
@@ -1313,6 +1317,20 @@ describe('AuthService password emails and reset', () => {
       await service.forgotPassword('pedro@welinc.com', caller);
 
       expect(changesWritten(db)).toEqual([]);
+    });
+
+    // Spec 0013, AC-6
+    it('refuses an admin whose session skipped the sign in code, sending nothing', async () => {
+      const { service, db, codes } = build({}, true);
+      db.user.findUnique.mockResolvedValue(target());
+
+      await expect(
+        service.forgotPassword('pedro@welinc.com', {
+          ...vrmsAdmin,
+          signInCodeAt: null,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'ADMIN_CODE_REQUIRED' } });
+      expect(codes.issue).not.toHaveBeenCalled();
     });
 
     it('gives the public the generic answer inside the wait', async () => {

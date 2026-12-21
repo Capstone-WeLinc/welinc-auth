@@ -43,6 +43,7 @@ import {
 } from './admin/admin-alerts.service';
 import { AdminStandingService, isAdmin } from './admin/admin-standing.service';
 import {
+  adminCodeRequired,
   isSuiteAdmin,
   isSuiteAdminNoRolesError,
   notSystemAdmin,
@@ -328,6 +329,7 @@ export type OptionalCaller = {
   email: string;
   sid: string;
   roles: RoleAssignment[];
+  signInCodeAt: Date | null;
 } | null;
 
 type ManagedUserRecord = {
@@ -621,15 +623,16 @@ export class AuthService {
         'This temporary password expired or was already used. Ask your admin for a new one.',
       );
     if (!user) throw expired();
-    if (!user.isActive) throw accountInactive();
 
     const passwordHash = await argon2.hash(input.newPassword);
     const result = await this.codes.check({
       target: { userId: user.id, purposes: TEMPORARY_PASSWORD },
       code: input.temporaryPassword,
-      consume: true,
+      consume: user.isActive,
       meta,
       onRight: async (tx) => {
+        // A deactivated account keeps its old password and the code
+        if (!user.isActive) return;
         await tx.user.update({
           where: { id: user.id },
           data: {
@@ -666,6 +669,8 @@ export class AuthService {
       });
     }
     if (result.kind !== 'right') throw expired();
+    // Spec 0015: only someone with the right password hears that the account is deactivated
+    if (!user.isActive) throw accountInactive();
     const signedIn = await this.assertCanSignIn(user.id, meta);
     return { ...signedIn, emailVerified: true };
   }
@@ -2734,6 +2739,10 @@ export class AuthService {
       )
         ? { id: caller.sub, email: caller.email, sid: caller.sid }
         : null;
+    // Spec 0013, AC-6: an admin power needs a session that passed the emailed code
+    if (admin && this.admins.codeRequired() && caller?.signInCodeAt === null) {
+      throw adminCodeRequired();
+    }
 
     // Spec 0013, AC-14b: an admin sending a code to an admin account rechecks their password
     const target = admin ? await this.admins.standing(user.id) : null;
@@ -3122,6 +3131,9 @@ export class AuthService {
 
     const passwordHash = await argon2.hash(dto.newPassword);
     const updated = await this.prisma.$transaction(async (tx) => {
+      await lockAccount(tx, userId);
+      // An emailed reset code or temporary password can no longer replace the new password
+      await this.codes.retire(tx, userId, PASSWORD_CODES);
       // Spec 0003 AC-4: every other session of the user ends; this one stays
       await this.sessions.endAllForUser(
         tx,

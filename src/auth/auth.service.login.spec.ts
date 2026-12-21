@@ -78,6 +78,7 @@ describe('AuthService.checkCredentials', () => {
     });
     const tx = {
       $queryRaw: queryRaw,
+      user: { update },
       accountEvent: {
         create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
           events.push(data);
@@ -158,6 +159,32 @@ describe('AuthService.checkCredentials', () => {
       ),
     ).rejects.toMatchObject({ response: { code: 'WEAK_PASSWORD' } });
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('retires the emailed password codes on a password change', async () => {
+    const codes = fakeCodes();
+    const { service, update } = build(both, {}, true, codes);
+    update.mockResolvedValue({
+      id: 'user-1',
+      roles: [],
+      lockedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await service.changeOwnPassword(
+      'user-1',
+      {
+        currentPassword: 'secret123',
+        newPassword: 'Newpass123!',
+        confirmPassword: 'Newpass123!',
+      },
+      'sid-1',
+      meta,
+    );
+    expect(codes.retire).toHaveBeenCalledWith(expect.anything(), 'user-1', [
+      'PASSWORD_SETUP',
+      'PASSWORD_RESET',
+    ]);
   });
 
   it('leaves the no system check to the caller (spec 0007, AC-3)', async () => {
@@ -334,6 +361,36 @@ describe('AuthService.checkCredentials', () => {
       expect(result.setPasswordRequired).toBeUndefined();
       expect(codes.check).not.toHaveBeenCalled();
     });
+
+    const setFirst = {
+      email: 'pedro@welinc.com',
+      temporaryPassword: 'K7PM-RX4Q-9TDA',
+      newPassword: 'Newpass123!',
+    };
+
+    // Spec 0015, AC-4 and AC-5
+    it.each([
+      ['wrong', 'WRONG_CODE'],
+      ['right', 'ACCOUNT_INACTIVE'],
+    ] as const)(
+      'on a deactivated account a %s temporary password answers %s',
+      async (kind, code) => {
+        const codes = withLiveCode(kind);
+        const { service, update } = build(
+          both,
+          { isActive: false },
+          true,
+          codes,
+        );
+        await expect(
+          service.setFirstPassword(setFirst, meta),
+        ).rejects.toMatchObject({ response: { code } });
+        expect(codes.check).toHaveBeenCalledWith(
+          expect.objectContaining({ consume: false }),
+        );
+        expect(update).not.toHaveBeenCalled();
+      },
+    );
 
     it('counts a wrong guess as a failed sign in', async () => {
       const { service, account } = build(both, {}, true, withLiveCode('wrong'));
