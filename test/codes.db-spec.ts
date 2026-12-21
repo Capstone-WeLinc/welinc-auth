@@ -367,6 +367,27 @@ const MINUTE = 60_000;
       const [row] = await rows();
       expect(row.attempts).toBe(0);
     });
+
+    it('lets the precheck write to the user row it refuses on, without waiting', async () => {
+      await issue(SIGN_IN);
+      const started = Date.now();
+
+      await expect(
+        codes.check({
+          target: { userId, purposes: [SIGN_IN] },
+          code: '000000',
+          consume: true,
+          precheck: async () => {
+            await prisma.user.update({
+              where: { id: userId },
+              data: { failedLoginAttempts: 1 },
+            });
+            throw new Error('locked');
+          },
+        }),
+      ).rejects.toThrow('locked');
+      expect(Date.now() - started).toBeLessThan(2000);
+    });
   });
 
   // covers: AC-2

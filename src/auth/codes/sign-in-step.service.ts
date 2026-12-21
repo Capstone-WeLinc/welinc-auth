@@ -106,7 +106,7 @@ export class SignInStepService {
       code,
       consume: true,
       meta,
-      precheck: async (_tx, row) => {
+      precheck: async (row) => {
         if (row.purpose !== VerificationPurpose.SIGN_IN) throw codeExpired();
         await precheck(row.userId);
       },

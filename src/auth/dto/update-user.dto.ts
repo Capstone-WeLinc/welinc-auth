@@ -10,12 +10,15 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { RoleAssignmentDto } from './role-assignment.dto';
+import { Trim } from './trim';
 
 /** No `password`: admins can't set passwords (spec 0009, AC-15). */
 export class UpdateUserDto {
   @IsOptional()
+  @Trim()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(100, { message: 'Name must be 100 characters or fewer' })
   name?: string;
 
   @IsOptional()
