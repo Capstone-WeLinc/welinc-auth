@@ -3131,6 +3131,9 @@ export class AuthService {
 
     const passwordHash = await argon2.hash(dto.newPassword);
     const updated = await this.prisma.$transaction(async (tx) => {
+      await lockAccount(tx, userId);
+      // An emailed reset code or temporary password can no longer replace the new password
+      await this.codes.retire(tx, userId, PASSWORD_CODES);
       // Spec 0003 AC-4: every other session of the user ends; this one stays
       await this.sessions.endAllForUser(
         tx,

@@ -78,6 +78,7 @@ describe('AuthService.checkCredentials', () => {
     });
     const tx = {
       $queryRaw: queryRaw,
+      user: { update },
       accountEvent: {
         create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
           events.push(data);
@@ -158,6 +159,32 @@ describe('AuthService.checkCredentials', () => {
       ),
     ).rejects.toMatchObject({ response: { code: 'WEAK_PASSWORD' } });
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('retires the emailed password codes on a password change', async () => {
+    const codes = fakeCodes();
+    const { service, update } = build(both, {}, true, codes);
+    update.mockResolvedValue({
+      id: 'user-1',
+      roles: [],
+      lockedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await service.changeOwnPassword(
+      'user-1',
+      {
+        currentPassword: 'secret123',
+        newPassword: 'Newpass123!',
+        confirmPassword: 'Newpass123!',
+      },
+      'sid-1',
+      meta,
+    );
+    expect(codes.retire).toHaveBeenCalledWith(expect.anything(), 'user-1', [
+      'PASSWORD_SETUP',
+      'PASSWORD_RESET',
+    ]);
   });
 
   it('leaves the no system check to the caller (spec 0007, AC-3)', async () => {
