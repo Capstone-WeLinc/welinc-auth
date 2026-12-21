@@ -335,6 +335,36 @@ describe('AuthService.checkCredentials', () => {
       expect(codes.check).not.toHaveBeenCalled();
     });
 
+    const setFirst = {
+      email: 'pedro@welinc.com',
+      temporaryPassword: 'K7PM-RX4Q-9TDA',
+      newPassword: 'Newpass123!',
+    };
+
+    // Spec 0015, AC-4 and AC-5
+    it.each([
+      ['wrong', 'WRONG_CODE'],
+      ['right', 'ACCOUNT_INACTIVE'],
+    ] as const)(
+      'on a deactivated account a %s temporary password answers %s',
+      async (kind, code) => {
+        const codes = withLiveCode(kind);
+        const { service, update } = build(
+          both,
+          { isActive: false },
+          true,
+          codes,
+        );
+        await expect(
+          service.setFirstPassword(setFirst, meta),
+        ).rejects.toMatchObject({ response: { code } });
+        expect(codes.check).toHaveBeenCalledWith(
+          expect.objectContaining({ consume: false }),
+        );
+        expect(update).not.toHaveBeenCalled();
+      },
+    );
+
     it('counts a wrong guess as a failed sign in', async () => {
       const { service, account } = build(both, {}, true, withLiveCode('wrong'));
       await expect(

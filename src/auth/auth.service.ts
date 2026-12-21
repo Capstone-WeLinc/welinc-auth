@@ -621,15 +621,16 @@ export class AuthService {
         'This temporary password expired or was already used. Ask your admin for a new one.',
       );
     if (!user) throw expired();
-    if (!user.isActive) throw accountInactive();
 
     const passwordHash = await argon2.hash(input.newPassword);
     const result = await this.codes.check({
       target: { userId: user.id, purposes: TEMPORARY_PASSWORD },
       code: input.temporaryPassword,
-      consume: true,
+      consume: user.isActive,
       meta,
       onRight: async (tx) => {
+        // A deactivated account keeps its old password and the code
+        if (!user.isActive) return;
         await tx.user.update({
           where: { id: user.id },
           data: {
@@ -666,6 +667,8 @@ export class AuthService {
       });
     }
     if (result.kind !== 'right') throw expired();
+    // Spec 0015: only someone with the right password hears that the account is deactivated
+    if (!user.isActive) throw accountInactive();
     const signedIn = await this.assertCanSignIn(user.id, meta);
     return { ...signedIn, emailVerified: true };
   }
