@@ -612,7 +612,7 @@ export class AuthService {
     }
     const user = await this.prisma.user.findFirst({
       where: {
-        email: { equals: input.email.trim(), mode: 'insensitive' },
+        email: input.email.trim().toLowerCase(),
         deletedAt: null,
       },
       select: { id: true, isActive: true },
@@ -1630,7 +1630,7 @@ export class AuthService {
     // Spec 0011, AC-30: an email that already has an account outside this system can be attached
     const existing = await this.prisma.user.findFirst({
       where: {
-        email: { equals: dto.email.trim(), mode: 'insensitive' },
+        email: dto.email.trim().toLowerCase(),
       },
       select: {
         id: true,
@@ -2249,7 +2249,7 @@ export class AuthService {
   private async assertEmailFree(email: string, userId: string): Promise<void> {
     const holder = await this.prisma.user.findFirst({
       where: {
-        email: { equals: email, mode: 'insensitive' },
+        email: email.toLowerCase(),
         id: { not: userId },
       },
       select: { id: true },

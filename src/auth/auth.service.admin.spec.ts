@@ -724,7 +724,7 @@ describe('AuthService admin writes', () => {
         expect(db.user.findFirst).toHaveBeenCalledWith(
           expect.objectContaining({
             where: {
-              email: { equals: NEW, mode: 'insensitive' },
+              email: NEW,
               id: { not: USER_ID },
             },
           }),
