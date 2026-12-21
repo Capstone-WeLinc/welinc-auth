@@ -100,7 +100,7 @@ export class AuthController {
   // (spec 0009, AC-13). 10 calls a minute per address on all three code routes (AC-6).
   @UseGuards(OptionalJwtAuthGuard)
   @ApiErrorMap(VALIDATION, CODE_ROUTE_LIMIT, CODE_MAIL, {
-    403: ['REAUTH_REQUIRED'],
+    403: ['ADMIN_CODE_REQUIRED', 'REAUTH_REQUIRED'],
   })
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)

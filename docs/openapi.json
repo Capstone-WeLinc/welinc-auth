@@ -5892,7 +5892,7 @@
             }
           },
           "403": {
-            "description": "`REAUTH_REQUIRED`",
+            "description": "`ADMIN_CODE_REQUIRED` or `REAUTH_REQUIRED`",
             "content": {
               "application/json": {
                 "schema": {
@@ -5905,6 +5905,7 @@
                         "code": {
                           "type": "string",
                           "enum": [
+                            "ADMIN_CODE_REQUIRED",
                             "REAUTH_REQUIRED"
                           ]
                         }
