@@ -143,6 +143,7 @@ import {
   LookupLimiter,
   assertInSystem,
   assertNotAdminElsewhere,
+  assertAdminsEverySystem,
   assertNotShared,
   assertSuiteMayAct,
   assertOwnSystemRoles,
@@ -1981,6 +1982,18 @@ export class AuthService {
           // admin acts across systems and rechecks their password instead (spec 0013, AC-14b)
           if (isEmailChanging && !actor.suite) {
             assertNotAdminElsewhere(existingUser.roles, actor.system, admins);
+            // A system they were only taken off counts too: Reactivate gives it back
+            const offIn = await offInSystems(tx, Object.values(SystemType), [
+              userId,
+            ]);
+            const mine = await this.admins.standing(actor.id, tx);
+            assertAdminsEverySystem(
+              [
+                ...existingUser.roles.map((r) => r.system),
+                ...(offIn.get(userId) ?? []),
+              ],
+              [actor.system, ...mine.adminOf],
+            );
           }
           const isNameChanging = !!newName && newName !== existingUser.name;
           const roleAssignments = requestedRoles
@@ -2759,10 +2772,12 @@ export class AuthService {
       );
     }
 
-    // Forgot password sends a reset code; an admin's send is a new temporary password
-    const purpose = admin
-      ? VerificationPurpose.PASSWORD_SETUP
-      : VerificationPurpose.PASSWORD_RESET;
+    // Forgot password sends a reset code; an admin's send is a new temporary password, only
+    // while the person has not set their own (spec 0009, AC-38)
+    const purpose =
+      admin && !user.passwordSet
+        ? VerificationPurpose.PASSWORD_SETUP
+        : VerificationPurpose.PASSWORD_RESET;
     let result: Awaited<ReturnType<AuthService['issuePasswordCode']>>;
     try {
       // Spec 0011, AC-5: CODE_SENT (once RESET_SENT) names the admin who sent it

@@ -1294,6 +1294,19 @@ describe('AuthService password emails and reset', () => {
       expect(changesWritten(db)).toEqual([]);
     });
 
+    // Spec 0009, AC-38: a temporary password only while the person has not set their own
+    it.each([
+      ['a temporary password while setup is pending', false, 'PASSWORD_SETUP'],
+      ['only a reset code once a password is set', true, 'PASSWORD_RESET'],
+    ])('sends an admin %s', async (_l, passwordSet, purpose) => {
+      const { service, db, codes } = build();
+      db.user.findUnique.mockResolvedValue(target({ passwordSet }));
+
+      await service.forgotPassword('pedro@welinc.com', vrmsAdmin);
+
+      expect(codes.issue.mock.calls[0][0]).toMatchObject({ purpose });
+    });
+
     it.each([
       ['no token was sent (the portal)', null],
       [

@@ -319,6 +319,65 @@ describe('welinc-auth system scoping', () => {
     });
   });
 
+  describe('the email of a person who uses another system', () => {
+    function arrange(
+      roles = [VRMS_MECHANIC, BMS_OPERATIONS],
+      standings: Record<string, AdminStanding> = {},
+    ) {
+      const ctx = build(standings);
+      const row = {
+        id: USER_ID,
+        name: 'Pedro',
+        email: 'pedro@welinc.com',
+        passwordSet: true,
+        isActive: true,
+        deletedAt: null,
+        roles,
+      };
+      ctx.db.user.findUnique.mockResolvedValue(row);
+      ctx.db.user.findFirst.mockImplementation((args: { where?: object }) =>
+        Promise.resolve(args.where && 'email' in args.where ? null : row),
+      );
+      ctx.db.user.update.mockResolvedValue(managedRow(roles));
+      return ctx;
+    }
+    const change = (service: AuthService) =>
+      service.updateUser(USER_ID, { email: 'new@welinc.com' }, vrmsAdmin);
+    const blocked = new ForbiddenException(
+      'This account is also used in BMS. Only its owner can change the email, from their profile.',
+    );
+
+    it('is refused to an admin who does not run that system', async () => {
+      const { service, db } = arrange();
+
+      await expect(change(service)).rejects.toThrow(blocked);
+      expect(db.user.update).not.toHaveBeenCalled();
+    });
+
+    it('is refused when the person was only taken off that system', async () => {
+      const { service, db } = arrange([VRMS_MECHANIC]);
+      db.$queryRaw.mockResolvedValue([
+        { user_id: USER_ID, system: SystemType.BMS, field: 'deactivated' },
+      ]);
+
+      await expect(change(service)).rejects.toThrow(blocked);
+      expect(db.user.update).not.toHaveBeenCalled();
+    });
+
+    it('is allowed to an admin of every system the person uses', async () => {
+      const { service, db } = arrange(undefined, {
+        [vrmsAdmin.id]: {
+          suiteAdmin: false,
+          adminOf: [SystemType.VRMS, SystemType.BMS],
+        },
+      });
+
+      await change(service);
+
+      expect(db.user.update).toHaveBeenCalled();
+    });
+  });
+
   describe('deleteUser', () => {
     // covers: AC-28
     it('answers 403 for a shared account and deletes nothing', async () => {
