@@ -20,8 +20,8 @@ export type EmailCheck = {
 
 /**
  * Suite spec 0019, AC-22, AC-23: what Add a user can do with one exact email in `system`. It
- * finds the account the way create does (a case insensitive match over every account, deleted
- * ones included), so the answer never disagrees with what create then does.
+ * finds the account the way create does (an exact match on the lowercased address, over every
+ * account, deleted ones included), so the answer never disagrees with what create then does.
  */
 @Injectable()
 export class EmailCheckService {
@@ -33,7 +33,7 @@ export class EmailCheckService {
     caller: AdminStanding,
   ): Promise<EmailCheck> {
     const user = await this.prisma.user.findFirst({
-      where: { email: { equals: email, mode: 'insensitive' } },
+      where: { email: email.trim().toLowerCase() },
       select: {
         name: true,
         profilePicture: true,

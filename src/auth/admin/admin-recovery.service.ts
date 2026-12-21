@@ -133,7 +133,7 @@ export class AdminRecoveryService {
         );
       }
       const existing = await tx.user.findFirst({
-        where: { email: { equals: email, mode: 'insensitive' } },
+        where: { email },
         select: { id: true },
       });
       if (existing) {
